@@ -131,7 +131,10 @@ function merge_save(defaults, saved) {
             continue;
         }
         const is_nested = is_plain_object(defaults[key]) && Object.keys(defaults[key]).length > 0;
-        if (is_nested && is_plain_object(saved[key])) {
+        if (defaults[key] instanceof Decimal) {
+            defaults[key] = to_decimal(saved[key], defaults[key]); // a string in new saves, a number in old ones
+        }
+        else if (is_nested && is_plain_object(saved[key])) {
             merge_save(defaults[key], saved[key]);
         }
         else {
@@ -166,6 +169,7 @@ function load_saved_game() {
     if (data) {
         migrate_save(data);
         merge_save(player, data.player);
+        player.energy = Decimal.max(0, player.energy); // repairs saves written mid Decimal migration, when spending could overdraw
         if (typeof data.saved_at === "number") {
             offline_since = data.saved_at;
         }

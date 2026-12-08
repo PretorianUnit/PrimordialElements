@@ -77,7 +77,25 @@ const NUMBER_SUFFIXES = ["", "K", "M", "B", "T", "Qa", "Qi"];
 
 // Always rounds down, so 999999 shows as 999K, never 1000K.
 // decimals always keep their zeros ("102.30", not "102.3"), so live values don't change width
+// for saved values: a bad one keeps the fallback instead of loading as NaN
+function to_decimal(value, fallback) {
+    if (typeof value !== "number" && typeof value !== "string") {
+        return fallback;
+    }
+    const decimal = new Decimal(value);
+    return isFinite(decimal.mantissa) && isFinite(decimal.exponent) ? decimal : fallback;
+}
+
 function format_number(value, decimals = 0) {
+    if (value instanceof Decimal) {
+        if (value.lt(0)) {
+            return "-" + format_number(value.neg(), decimals);
+        }
+        if (value.gte(1e21)) { // past Qi, and maybe past what a Number can hold: straight from its own mantissa and exponent
+            return `${(Math.floor(value.mantissa * 100) / 100).toFixed(2)}e${value.exponent}`;
+        }
+        value = value.toNumber();
+    }
     if (value < 10000) {
         if (decimals > 0) {
             return value.toFixed(decimals);

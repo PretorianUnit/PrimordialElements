@@ -13,7 +13,7 @@ const FIRE_TRIBUTE_5_FORMULA = `×(1 + log10(1 + all time rune activations / ${F
 const WATER_UNLEASH_CORE_BASE = 1e5;
 const WATER_UNLEASH_LOG_BASE = 5;
 const EARTH_UNLEASH_POWER_UPGRADES_DIVISOR = 100;
-const AIR_UNLEASH_TICKS_DIVISOR = 200;
+const AIR_UNLEASH_TICKS_DIVISOR = 2000;
 const get_air_tribute_5_multiplier = () => 1 + Math.sqrt(generator_speed / AIR_UNLEASH_TICKS_DIVISOR);
 const AIR_TRIBUTE_5_FORMULA = `×(1 + √(ticks/sec / ${AIR_UNLEASH_TICKS_DIVISOR}))`;
 function get_tribute_5_pour_multiplier() {
@@ -102,7 +102,7 @@ function get_unleash_seconds_left() {
 
 // for display, at the current fill; unleash() itself splits a pour by where it comes from
 function get_unleash_pour_multiplier() {
-    let multiplier = get_tribute_5_pour_multiplier() * (1 + get_ebb_and_flow_unleash_percent() / 100);
+    let multiplier = get_tribute_5_pour_multiplier() * (1 + get_ebb_and_flow_unleash_percent() / 100) * get_fire_torrent_multiplier();
     if (has_upgrade("fire_up002") && player.core_fill < THERMAL_PRESSURE_CORE_SHARE * get_core_capacity()) {
         multiplier *= get_thermal_pressure_unleash_multiplier();
     }
@@ -123,7 +123,7 @@ function unleash(amount) {
     if (has_upgrade("fire_up002")) {
         counted += overlap(0, THERMAL_PRESSURE_CORE_SHARE * capacity) * (get_thermal_pressure_unleash_multiplier() - 1);
     }
-    player.unleashed += counted * get_tribute_5_pour_multiplier() * (1 + get_ebb_and_flow_unleash_percent() / 100);
+    player.unleashed += counted * get_tribute_5_pour_multiplier() * (1 + get_ebb_and_flow_unleash_percent() / 100) * get_fire_torrent_multiplier();
     player.best_unleashed = Math.max(player.best_unleashed, player.unleashed);
 }
 
@@ -136,9 +136,9 @@ const get_auto_unleash_mode = () => has_auto_unleash() ? player.auto_unleash_mod
 const is_unleash_pouring = () => (is_unleash_held || get_auto_unleash_mode() === "asap") && is_unleash_available();
 
 // runs before the core fills this tick, so FULL sees a full core
-function auto_unleash_tick() {
+function auto_unleash_tick(dt) {
     const capacity = get_core_capacity();
-    if (get_auto_unleash_mode() !== "full" || !is_unleash_available() || is_unleash_held || !capacity || player.core_fill < capacity) {
+    if (get_auto_unleash_mode() !== "full" || !is_unleash_available() || is_unleash_held || !capacity || !is_core_full(dt)) {
         return;
     }
     const amount = capacity * Number(player.auto_unleash_full_percent) / 100;

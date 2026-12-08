@@ -33,7 +33,7 @@ const get_stability_multiplier = () => is_node_researched("earth_1") ? STABILITY
 const REVERB_PER_CRYSTAL = 0.1;
 const get_reverb_per_crystal = () => (REVERB_PER_CRYSTAL + get_tribute_3_reverb_per_crystal()) * get_stability_multiplier();
 const ACTUATION_PERCENT_PER_POWER_UPGRADE = 5;
-const get_actuation_percent = () => (ACTUATION_PERCENT_PER_POWER_UPGRADE + get_earth_actuation_bonus_percent()) * get_stability_multiplier();
+const get_actuation_percent = () => ACTUATION_PERCENT_PER_POWER_UPGRADE * get_stability_multiplier();
 
 const base_upgrades = {
     "up001": new Upgrade(
@@ -88,7 +88,7 @@ const runic_upgrades = {
 }
 
 // Tribute 4 upgrades: shown only while that reward holds (sync_tribute_upgrades)
-const TAILWIND_EXP_PERCENT_PER_SQRT_TICK = 10;
+const TAILWIND_EXP_PERCENT_PER_SQRT_TICK = 2;
 const THUNDER_STORE_PERCENT_PER_LEVEL = 1;
 const get_thunder_store_share = () => THUNDER_STORE_PERCENT_PER_LEVEL / 100 * rune_level("air");
 const air_tribute_upgrades = {
@@ -151,8 +151,7 @@ const LATTICE_BOUGHT_PER_CRYSTAL = 5;
 const GEOLOGICAL_ACTIVITY_PERCENT_PER_LEVEL = 5;
 const get_geological_activity_multiplier = () => has_upgrade("earth_up002") ? 1 + GEOLOGICAL_ACTIVITY_PERCENT_PER_LEVEL / 100 * rune_level("earth") : 1;
 // always on, not only while crystals run: switching off would shrink Expand's max Core
-const STABILISATION_PERCENT_PER_CRYSTAL = 0.2;
-const STABILISATION_CRYSTAL_EXPONENT = 0.5;
+const STABILISATION_PERCENT_PER_ORDER = 4; // log: it already compounds through infusion levels
 const earth_tribute_upgrades = {
     "earth_up001": new Upgrade(
         "Stone Carving",
@@ -169,7 +168,7 @@ const earth_tribute_upgrades = {
     ),
     "earth_up003": new Upgrade(
         "Stabilisation",
-        `+[${STABILISATION_PERCENT_PER_CRYSTAL}% × ${STABILISATION_CRYSTAL_EXPONENT === 0.5 ? "√crystals" : `crystals^${STABILISATION_CRYSTAL_EXPONENT}`}] to ALL infusions base bonuses`,
+        `+[${STABILISATION_PERCENT_PER_ORDER}% × log10(crystals)] to ALL infusions base bonuses`,
         [new ResourceRequirement("Energy", 1e10)],
         "earth"
     ),
@@ -224,8 +223,8 @@ const get_tailwind_exp_multiplier = () => 1 + get_tailwind_exp_percent() / 100;
 const get_stone_carving_multiplier =() => has_upgrade("earth_up001") ? 1 + STONE_CARVING_EXP_PERCENT_PER_LEVEL / 100 * get_total_rune_levels() : 1;
 const get_lattice_per_5_bought = () => get_stability_multiplier() * get_geological_activity_multiplier();
 const get_lattice_cap = () => Math.floor(player.crystals_bought * get_lattice_per_5_bought() / LATTICE_BOUGHT_PER_CRYSTAL);
-const get_stabilisation_multiplier = () => has_upgrade("earth_up003") ? 1 + STABILISATION_PERCENT_PER_CRYSTAL / 100
-    * Math.pow(get_total_crystals(), STABILISATION_CRYSTAL_EXPONENT) : 1;
+const get_stabilisation_multiplier = () => has_upgrade("earth_up003") ? 1 + STABILISATION_PERCENT_PER_ORDER / 100
+    * Math.log10(1 + get_total_crystals()) : 1;
 const get_total_infusion_levels = () => Object.values(player.infusion_levels).reduce((total, level) => total + level, 0);
 const get_smelting_percent = () => SMELTING_PERCENT_PER_ORDER * Math.log(1 + player.total_rune_activations) / Math.log(SMELTING_LOG_BASE)
     * Math.cbrt(1 + player.cataclysm_rune_activations / SMELTING_CATACLYSM_ACTIVATIONS_DIVISOR);
@@ -270,16 +269,16 @@ function sync_tribute_upgrades() {
 }
 
 // Ionization: stored per tick, so a short buff only adds its real share instead of being snapshotted for the whole payout
-let thunder_charge = 0;
+let thunder_charge = new Decimal(0);
 
 on_generator_ticks(ticks => {
     if (are_crystals_generating && has_upgrade("air_up002")) {
-        thunder_charge += get_generation_value() * ticks * get_thunder_store_share();
+        thunder_charge = thunder_charge.add(get_generation_value().mul(ticks * get_thunder_store_share()));
     }
 });
 
 function reset_thunder_charge() {
-    thunder_charge = 0;
+    thunder_charge = new Decimal(0);
 }
 
 function thunder_on_crystals_end() {
@@ -297,7 +296,7 @@ function get_current_upgrade_effect(upgrade_id) {
         case "up002":
             return player.extra_crystals;
         case "up003":
-            return Math.pow(1 - get_actuation_percent() / 100, get_power_upgrade_count());
+            return Decimal.pow(1 - get_actuation_percent() / 100, get_power_upgrade_count()); // a Decimal: a Number hits 0 past ~7000 upgrades
         case "up004":
             return get_attunement_percent();
         case "up005":
@@ -337,7 +336,7 @@ function format_upgrade_effect(upgrade_id) {
             return "Currently +" + format_number(effect) + (remaining_ms === null ? "" : ` [next: ${Math.ceil(remaining_ms / 1000)}s]`);
         }
         case "up003":
-            return "Currently /" + format_number(1 / effect, 2); // divisor, not ×0.95^n: that reads ×0 after enough Power upgrades
+            return "Currently /" + format_number(effect.recip(), 2); // divisor, not ×0.95^n: that reads ×0 after enough Power upgrades
         case "up004":
             return "Currently +" + format_number(effect, 2) + "%";
         case "up006":

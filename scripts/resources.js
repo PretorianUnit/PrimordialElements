@@ -26,7 +26,7 @@ function build_resource_items(row_element, get_icon, get_name) {
     for (const name of ALIGNMENTS) {
         const item = document.createElement("span");
         item.className = "resources_item";
-        item.innerHTML = `${get_icon(name)}<span></span>`;
+        item.innerHTML = `${get_icon(name)}<span class="resources_value"></span>`;
         row_element.appendChild(item);
         items[name] = {value: item.lastElementChild, detail: add_resource_detail(item, get_name(name))};
     }

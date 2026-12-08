@@ -175,8 +175,8 @@ function auto_buy_speed_upgrades() {
         options.push({get_cost: get_min_speed_upgrade_cost, buy: buy_min_speed_upgrade});
     }
     while (options.length > 0) {
-        const cheapest = options.reduce((a, b) => b.get_cost() < a.get_cost() ? b : a);
-        if (player.energy < cheapest.get_cost()) {
+        const cheapest = options.reduce((a, b) => b.get_cost().lt(a.get_cost()) ? b : a);
+        if (player.energy.lt(cheapest.get_cost())) {
             return;
         }
         cheapest.buy();
@@ -226,7 +226,7 @@ function remnants_tick() {
     }
     auto_buy_speed_upgrades();
     if (is_auto_buying("crystals")) {
-        while (player.energy >= get_current_ctystal_cost()) {
+        while (player.energy.gte(get_current_ctystal_cost())) {
             buy_a_crystal();
         }
     }

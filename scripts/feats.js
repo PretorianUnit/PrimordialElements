@@ -4,6 +4,10 @@ const FEAT_ICON_DIR = "assets/icons/feats/";
 const FEAT_EXP_MULTIPLIER = 2;
 
 const feats_grid_element = document.getElementById("feats_grid");
+const secret_feats_grid_element = document.getElementById("secret_feats_grid");
+const feats_views_element = document.getElementById("feats_views");
+const feats_view_main_button = document.getElementById("feats_view_main");
+const feats_view_secret_button = document.getElementById("feats_view_secret");
 
 // leaving an alignment always earns its first shard, so owning one means it was done
 function cataclysm_feat(title, alignment, icon) {
@@ -18,6 +22,7 @@ function cataclysm_feat(title, alignment, icon) {
 }
 
 const SWEET_MEMORIES_PERCENT_PER_ORDER = 5;
+const PYRAMID_SCHEME_SHARDS = 65;
 const SELF_CONTROL_FREE_CRYSTALS = 5;
 const SELF_CONTROL_FREE_POWER_UPGRADES = 5;
 
@@ -59,6 +64,16 @@ const feats = {
         condition_html: "Cataclysm without buying any Power, crystal or ticks/sec upgrades",
         is_met: () => false,
         reward_parts: [`+${SELF_CONTROL_FREE_CRYSTALS} free crystals, +${SELF_CONTROL_FREE_POWER_UPGRADES} free Power upgrades`],
+    },
+    // secret: no trace on the Feats tab until earned
+    "fe009": {
+        title: "For The Cause!",
+        icon: "rune_pyramid.png",
+        is_secret: true,
+        condition_html: `${PYRAMID_SCHEME_SHARDS} ${shard_icon()} on a Cataclysm's first Compress`,
+        is_met: () => player.all_time_best.first_compress_shards >= PYRAMID_SCHEME_SHARDS,
+        reward_parts: [],
+        has_star: false,
     },
 };
 
@@ -114,13 +129,14 @@ function feats_tick() {
 
 function fill_feats_grid() {
     let html = "";
+    let secret_html = "";
     for (const [feat_id, feat] of Object.entries(feats)) {
         const is_decrypted = player.decrypted_feats.includes(feat_id);
         const parts = is_decrypted ? feat.reward_parts : feat.cryptic_reward_parts;
         const reward_html = parts.map((part, index) => `<span class="feat_text">${cipher_html(part)}</span>` +
             (index === 0 && feat.exp_rune && feat.exp_rune !== "all" ? ` <span class="feat_reward_icon">${rune_icon(feat.exp_rune)}</span> ` : "")).join("");
-        html += (
-            `<div class="feat${is_decrypted ? " is_unlocked is_revealed" : ""}${feat.has_star === false ? " no_star" : ""}" id="${feat_id}">` +
+        const card_html = (
+            `<div class="feat${is_decrypted ? " is_unlocked is_revealed" : ""}${feat.has_star === false ? " no_star" : ""}" id="${feat_id}"${feat.is_secret && !has_feat(feat_id) ? " hidden" : ""}>` +
             `<div class="feat_art"><img class="feat_image${feat.is_image_squeezed ? " is_squeezed" : ""}" src="${FEAT_ICON_DIR}${feat.icon}" alt=""></div>` +
             // inner span: one flex item, so scrambled glyphs (a span each) wrap at spaces like plain text
             `<p class="feat_title"><span class="feat_title_text">${cipher_html(is_decrypted ? feat.title : feat.cryptic_title)}</span></p>` +
@@ -129,9 +145,30 @@ function fill_feats_grid() {
             (reward_html ? `<p>${reward_html}</p>` : "") +
             "</div></div>"
         );
+        if (feat.is_secret) {
+            secret_html += card_html;
+        }
+        else {
+            html += card_html;
+        }
     }
     feats_grid_element.innerHTML = html;
+    secret_feats_grid_element.innerHTML = secret_html;
 }
+
+let is_secret_feats_view = false;
+
+function set_secret_feats_view(is_secret) {
+    is_secret_feats_view = is_secret;
+    feats_view_main_button.classList.toggle("is_selected", !is_secret);
+    feats_view_secret_button.classList.toggle("is_selected", is_secret);
+    feats_grid_element.hidden = is_secret;
+    secret_feats_grid_element.hidden = !is_secret;
+}
+feats_view_main_button.onclick = () => set_secret_feats_view(false);
+feats_view_secret_button.onclick = () => set_secret_feats_view(true);
+
+const is_feat_undecrypted = feat_id => !player.decrypted_feats.includes(feat_id);
 
 function decrypt_feat(feat_id) {
     const feat = feats[feat_id];
@@ -163,12 +200,21 @@ function feats_render() {
     const feats_button = document.getElementById("feats_button");
     render_feats_tab_visibility(feats_button);
     const is_open = main_tabs_manager.current_tab === "feats_button";
-    feats_button.classList.toggle("has_notification", !is_open && player.feats.some(feat_id => !player.decrypted_feats.includes(feat_id)));
+    feats_button.classList.toggle("has_notification", !is_open && player.feats.some(is_feat_undecrypted));
     if (!is_open) {
         return;
     }
-    for (const feat_id of player.feats) {
-        if (!player.decrypted_feats.includes(feat_id)) {
+    const owned_secrets = player.feats.filter(feat_id => feats[feat_id].is_secret);
+    feats_views_element.hidden = owned_secrets.length === 0;
+    for (const feat_id of owned_secrets) {
+        document.getElementById(feat_id).hidden = false;
+    }
+    const shown_feats = player.feats.filter(feat_id => Boolean(feats[feat_id].is_secret) === is_secret_feats_view);
+    const hidden_feats = player.feats.filter(feat_id => Boolean(feats[feat_id].is_secret) !== is_secret_feats_view);
+    (is_secret_feats_view ? feats_view_main_button : feats_view_secret_button).classList.toggle("has_notification", hidden_feats.some(is_feat_undecrypted));
+    (is_secret_feats_view ? feats_view_secret_button : feats_view_main_button).classList.remove("has_notification");
+    for (const feat_id of shown_feats) {
+        if (is_feat_undecrypted(feat_id)) {
             player.decrypted_feats.push(feat_id);
             decrypt_feat(feat_id);
         }

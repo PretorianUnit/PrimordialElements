@@ -27,20 +27,20 @@ const FORGE_SHARDS_PER_ORDER = 3;
 const get_shard_formula_multiplier = () => is_node_researched("merge_1") ? FORGE_SHARDS_PER_ORDER : CONDENSE_SHARDS_PER_ORDER;
 
 function get_condense_shards(energy) {
-    return energy < CONDENSE_MIN_ENERGY ? 0 : 1 + Math.floor((Math.log10(energy) - CONDENSE_MIN_LOG10) * get_shard_formula_multiplier());
+    return Decimal.lt(energy, CONDENSE_MIN_ENERGY) ? 0 : 1 + Math.floor((Decimal.log10(energy) - CONDENSE_MIN_LOG10) * get_shard_formula_multiplier());
 }
 
 function get_energy_for_shards(shards) {
-    let energy = Math.pow(10, CONDENSE_MIN_LOG10 + Math.max(0, shards - 1) / get_shard_formula_multiplier());
+    let energy = Decimal.pow(10, CONDENSE_MIN_LOG10 + Math.max(0, shards - 1) / get_shard_formula_multiplier());
     while (get_condense_shards(energy) < shards) {
-        energy *= 1 + 1e-12; // rounding in log10 can land just under the boundary
+        energy = energy.mul(1 + 1e-12); // rounding in log10 can land just under the boundary
     }
     return energy;
 }
 
 function condense_tick() {
-    player.max_energy_this_reset = Math.max(player.max_energy_this_reset, player.energy);
-    player.max_energy_this_cataclysm = Math.max(player.max_energy_this_cataclysm, player.energy);
+    player.max_energy_this_reset = Decimal.max(player.max_energy_this_reset, player.energy);
+    player.max_energy_this_cataclysm = Decimal.max(player.max_energy_this_cataclysm, player.energy);
 }
 
 function can_condense() {
@@ -65,8 +65,8 @@ function condense() {
 
 // Cataclysm uses it too, always clearing everything
 function reset_condense_layer(keep_upgrades = false, is_energy_only = false) {
-    player.energy = 0;
-    player.max_energy_this_reset = 0;
+    player.energy = new Decimal(0);
+    player.max_energy_this_reset = new Decimal(0);
     if (is_energy_only) {
         draw_upgrades();
         return;
@@ -186,7 +186,7 @@ function condense_render() {
         : has_remnant_upgrade("expedite_1") ? "Energy, Power upgrades and crystals" : "Energy, Power upgrades, crystals and upgrades");
     const earned = get_condense_energy();
     const first_shard_energy = get_energy_for_shards(1);
-    const locked = earned < first_shard_energy && player.empty_shards === 0;
+    const locked = earned.lt(first_shard_energy) && player.empty_shards === 0;
     const after = Math.max(player.empty_shards, get_condense_shards(earned));
     const enabled = can_condense();
     for (const element of condense_buttons) {
@@ -195,10 +195,10 @@ function condense_render() {
             element.locked_element.hidden = !locked;
         }
         if (locked) {
-            set_text(element.locked_element, `Earn ${format_number(Math.ceil(first_shard_energy - earned))} more Energy`);
+            set_text(element.locked_element, `Earn ${format_number(first_shard_energy.sub(earned).ceil())} more Energy`);
         }
         set_text(element.gain_element, format_number(after - player.empty_shards));
-        set_text(element.next_element, format_number(Math.ceil(get_energy_for_shards(after + 1) - earned)));
+        set_text(element.next_element, format_number(get_energy_for_shards(after + 1).sub(earned).ceil()));
         element.button.disabled = !enabled;
     }
     if (condense_hold_started_at === null) {

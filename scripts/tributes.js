@@ -161,8 +161,8 @@ function tributes_tick(dt) {
         rune.remove_exp(amount);
     }
     else {
-        amount = Math.min(player.energy * share, remaining);
-        player.energy -= amount;
+        amount = Decimal.min(player.energy.mul(share), remaining).toNumber(); // tribute progress stays a Number: capped by its requirement
+        spend_energy(amount);
     }
     player.tributes[index] += amount;
     if (amount >= remaining) {

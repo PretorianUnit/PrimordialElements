@@ -66,8 +66,8 @@ function get_infusion_cost(id) {
 }
 
 function get_infusion_per_level(id) {
-    const air_multiplier = id === "quicken" ? get_air_quicken_multiplier() : 1;
-    return 1 + (INFUSIONS[id].get_per_level() - 1) * get_stabilisation_multiplier() * air_multiplier;
+    const rune_multiplier = id === "quicken" ? get_air_quicken_multiplier() : id === "empower" ? get_earth_empower_multiplier() : 1;
+    return 1 + (INFUSIONS[id].get_per_level() - 1) * get_stabilisation_multiplier() * rune_multiplier;
 }
 
 function get_infusion_multiplier(id) {

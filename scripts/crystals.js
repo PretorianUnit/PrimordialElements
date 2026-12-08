@@ -33,13 +33,8 @@ function get_total_crystals () {
 }
 
 function get_current_ctystal_cost() {
-    let crystal_cost = BASE_CRYSTAL_COST;
-    crystal_cost *= Math.pow(crystal_cost_increment, player.crystals_bought);
-    if (player.bought_upgrades.includes("up003")) {
-        crystal_cost *= get_current_upgrade_effect("up003");
-    }
-
-    return crystal_cost;
+    const crystal_cost = Decimal.pow(crystal_cost_increment, player.crystals_bought).mul(BASE_CRYSTAL_COST);
+    return player.bought_upgrades.includes("up003") ? crystal_cost.mul(get_current_upgrade_effect("up003")) : crystal_cost;
 }
 
 function get_crystal_seconds_per_crystal() {
@@ -59,10 +54,10 @@ function extend_burst_by_new_crystals() {
 
 function buy_a_crystal() {
     const cost = get_current_ctystal_cost();
-    if (player.energy < cost) {
+    if (player.energy.lt(cost)) {
         return;
     }
-    player.energy -= cost;
+    spend_energy(cost);
     mark_basic_purchase();
     player.crystals_bought += 1;
 }
@@ -74,7 +69,7 @@ const crystals_buy_max_noun_element = document.getElementById("crystals_buy_max_
 const crystals_buy_max_cost_element = document.getElementById("crystals_buy_max_cost");
 
 function buy_max_crystals() {
-    while (player.energy >= get_current_ctystal_cost()) {
+    while (player.energy.gte(get_current_ctystal_cost())) {
         buy_a_crystal();
     }
 }
@@ -182,13 +177,13 @@ const crystal_tooltip_line_2 = document.getElementById("crystal_tooltip_line_2")
 
 function crystals_render() {
     const cost = get_current_ctystal_cost();
-    set_text(crystals_cost_object, format_number(Math.ceil(cost)) + " Energy");
-    crystal_purchase_button.disabled = player.energy < cost;
-    crystals_buy_max_button.disabled = player.energy < cost;
+    set_text(crystals_cost_object, format_energy_cost(cost));
+    crystal_purchase_button.disabled = player.energy.lt(cost);
+    crystals_buy_max_button.disabled = player.energy.lt(cost);
     const buy_max = get_buy_max_preview(cost, crystal_cost_increment);
     set_text(crystals_buy_max_count_element, format_number(buy_max.count));
     set_text(crystals_buy_max_noun_element, buy_max.count === 1 ? "Crystal" : "Crystals");
-    set_text(crystals_buy_max_cost_element, format_number(Math.ceil(buy_max.count ? buy_max.total_cost : cost)));
+    set_text(crystals_buy_max_cost_element, format_number(Decimal.ceil(buy_max.count ? buy_max.total_cost : cost)));
 
     const bonus_crystals = get_total_crystals() - player.crystals_bought;
     set_text(crystals_number_object, player.crystals_bought + (bonus_crystals ? ` + ${bonus_crystals}` : ""));

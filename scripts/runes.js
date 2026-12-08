@@ -88,8 +88,7 @@ const AIR_LV1_EFFECT_K = 0.5
 const AIR_SKIP_BASE_COOLDOWN_S = 360;
 const AIR_SKIP_COOLDOWN_PER_LEVEL_S = 3;
 const AIR_SKIP_MIN_COOLDOWN_S = 60;
-const WATER_EBB_MIN_S = 20; // half a cycle (0 -> max)
-const WATER_EBB_MAX_S = 40;
+const WATER_EBB_HALF_PERIOD_S = 25; // 0 -> max
 const WATER_SURGE_COOLDOWN_S = 120;
 const FIRE_TICK_DURATION_S = 10;
 const FIRE_TICK_COOLDOWN_S = 120;
@@ -176,7 +175,9 @@ const fire_afterburn_effect = new RuneEffect("fire_5", "fire", 5,
     () => `+${format_number(get_afterburn_per_sec(), 2)} [0.25 × ${shard_icon()} + 0.15 × ${rune_icon("fire")}] exp/sec to ALL runes`);
 
 const water_ebb_effect = new RuneEffect("water_1", "water", 1,
-    L => `+${format_number(get_water_ebb_percent())}% Power (0 – ${format_number(get_water_ebb_max_percent(L))}% ${lv1_formula("water", `10% + 5% × ${rune_icon("water")}`)})`);
+    L => `+${format_number(get_water_ebb_percent())}% Power (0 – ${format_number(get_water_ebb_max_percent(L))}% ${lv1_formula("water", `10% + 5% × ${rune_icon("water")}`)} over ${WATER_EBB_HALF_PERIOD_S}s)`,
+    null,
+    L => `+${format_number(get_water_ebb_percent())}% Power (0 – ${format_number(get_water_ebb_max_percent(L))}%)`);
 
 const water_surge_effect = new RuneEffect("water_5", "water", 5,
     () => `${format_rune_exp(get_water_surge_amount(), `20 × ${shard_icon()} × ${rune_icon("water")}`, player.air_target)} exp to ${rune_icon(player.air_target)}${get_air_next_text()}`,
@@ -221,7 +222,7 @@ function get_air_streak_percent() {
     return Math.floor((AIR_STREAK_BASE_PERCENT + AIR_STREAK_SQRT_PERCENT * Math.sqrt(crystal_streak_s)) * rune_level("air"));
 }
 
-const get_water_depth_percent = () => water_depth_effect.is_unlocked() ? 0.5 * rune_level("water") * Math.log10(Math.max(1, player.energy)) : 0;
+const get_water_depth_percent = () => water_depth_effect.is_unlocked() ? 0.5 * rune_level("water") * Decimal.max(1, player.energy).log10() : 0;
 
 const water_depth_effect = new RuneEffect("water_15", "water", 15,
     () => `+${format_number(get_water_depth_percent(), 2)}% [0.5% × ${rune_icon("water")} for every ×10 Energy] Power`);
@@ -249,12 +250,12 @@ const get_air_rush_cooldown_s = () => Math.max(AIR_RUSH_MIN_COOLDOWN_S, AIR_RUSH
 
 const air_rush_effect = new RuneEffect("air_60", "air", AIR_RUSH_LEVEL,
     L => `Gain ${format_number(get_air_rush_seconds(L), 1)}s [${rune_icon("air")} / ${AIR_RUSH_LEVELS_PER_SECOND}] of Engine production` +
-        ` (${format_number(get_per_second_production() * get_air_rush_seconds(L))} Energy).<br>` +
+        ` (${format_number(get_per_second_production().mul(get_air_rush_seconds(L)))} Energy).<br>` +
         ` Cooldown ${format_number(get_air_rush_cooldown_s(), 1)}s, −${AIR_RUSH_COOLDOWN_PER_USE_S}s per use (min ${AIR_RUSH_MIN_COOLDOWN_S}s), resets when crystals run out`,
     {
         cooldown_s: get_air_rush_cooldown_s,
         on_activate: () => {
-            gain_energy(get_per_second_production() * get_air_rush_seconds(rune_level("air")));
+            gain_energy(get_per_second_production().mul(get_air_rush_seconds(rune_level("air"))));
             player.air_rush_uses += 1;
         },
     },
@@ -324,9 +325,10 @@ function reset_other_rune_cooldowns() {
 const LV100_LEVEL = 100;
 const LV100_COOLDOWN_S = 300;
 const WATER_FILL_PERCENT_PER_LEVEL = 0.5;
-const FIRE_DUMP_PERCENT_PER_LEVEL = 1;
+const FIRE_TORRENT_PERCENT_PER_LEVEL = 1;
+const FIRE_TORRENT_DURATION_S = 10;
 const AIR_QUICKEN_PERCENT_PER_LEVEL = 0.5;
-const EARTH_ACTUATION_PERCENT_PER_LEVEL = 0.05;
+const EARTH_EMPOWER_PERCENT_PER_LEVEL = 0.5;
 
 const get_water_fill_percent = L => Math.min(100, WATER_FILL_PERCENT_PER_LEVEL * L);
 const water_fill_effect = new RuneEffect("water_100", "water", LV100_LEVEL,
@@ -340,34 +342,25 @@ const water_fill_effect = new RuneEffect("water_100", "water", LV100_LEVEL,
     },
     L => `Fill ${format_number(get_water_fill_percent(L), 1)}% of max Core Essence`);
 
-// through unleash(), so Ebb and Flow, Thermal Pressure and fire Tribute 5 still count
-const fire_dump_effect = new RuneEffect("fire_100", "fire", LV100_LEVEL,
-    L => `Unleash the whole Core, counting +${format_number(FIRE_DUMP_PERCENT_PER_LEVEL * L)}% [${FIRE_DUMP_PERCENT_PER_LEVEL}% × ${rune_icon("fire")}]`,
-    {
-        cooldown_s: LV100_COOLDOWN_S,
-        on_activate: () => {
-            const before = player.unleashed;
-            unleash(player.core_fill);
-            player.core_fill = 0;
-            player.unleashed = before + (player.unleashed - before) * (1 + FIRE_DUMP_PERCENT_PER_LEVEL / 100 * rune_level("fire"));
-            player.best_unleashed = Math.max(player.best_unleashed, player.unleashed);
-        },
-    },
-    L => `Unleash the Core, +${format_number(FIRE_DUMP_PERCENT_PER_LEVEL * L)}% Essence Unleashed`);
+const fire_torrent_effect = new RuneEffect("fire_100", "fire", LV100_LEVEL,
+    L => `+${format_number(FIRE_TORRENT_PERCENT_PER_LEVEL * L)}% [${FIRE_TORRENT_PERCENT_PER_LEVEL}% × ${rune_icon("fire")}] Essence Unleashed for ${FIRE_TORRENT_DURATION_S}s`,
+    {duration_s: FIRE_TORRENT_DURATION_S, cooldown_s: LV100_COOLDOWN_S},
+    L => `+${format_number(FIRE_TORRENT_PERCENT_PER_LEVEL * L)}% Essence Unleashed for ${FIRE_TORRENT_DURATION_S}s`);
+const get_fire_torrent_multiplier = () => fire_torrent_effect.is_active() ? 1 + FIRE_TORRENT_PERCENT_PER_LEVEL / 100 * rune_level("fire") : 1;
 
 const air_quicken_effect = new RuneEffect("air_100", "air", LV100_LEVEL,
     L => `+${format_number(AIR_QUICKEN_PERCENT_PER_LEVEL * L, 1)}% [${AIR_QUICKEN_PERCENT_PER_LEVEL}% × ${rune_icon("air")}] Quicken base bonus`);
 const get_air_quicken_multiplier = () => air_quicken_effect.is_unlocked() ? 1 + AIR_QUICKEN_PERCENT_PER_LEVEL / 100 * rune_level("air") : 1;
 
-const earth_actuation_effect = new RuneEffect("earth_100", "earth", LV100_LEVEL,
-    L => `+${format_number(EARTH_ACTUATION_PERCENT_PER_LEVEL * L, 2)}% [${EARTH_ACTUATION_PERCENT_PER_LEVEL}% × ${rune_icon("earth")}] Actuation base bonus`);
-const get_earth_actuation_bonus_percent = () => earth_actuation_effect.is_unlocked() ? EARTH_ACTUATION_PERCENT_PER_LEVEL * rune_level("earth") : 0;
+const earth_empower_effect = new RuneEffect("earth_100", "earth", LV100_LEVEL,
+    L => `+${format_number(EARTH_EMPOWER_PERCENT_PER_LEVEL * L, 1)}% [${EARTH_EMPOWER_PERCENT_PER_LEVEL}% × ${rune_icon("earth")}] Empower base bonus`);
+const get_earth_empower_multiplier = () => earth_empower_effect.is_unlocked() ? 1 + EARTH_EMPOWER_PERCENT_PER_LEVEL / 100 * rune_level("earth") : 1;
 
 // in unlock order: revealed_effects indexes into these
 const rune_effects = {
-    earth: [earth_free_crystals_effect, earth_power_effect, earth_focus_effect, earth_crystal_bonus_effect, earth_free_power_effect, earth_actuation_effect],
+    earth: [earth_free_crystals_effect, earth_power_effect, earth_focus_effect, earth_crystal_bonus_effect, earth_free_power_effect, earth_empower_effect],
     air: [air_feed_effect, air_skip_cooldown_effect, air_streak_effect, air_tick_cap_effect, air_rush_effect, air_quicken_effect],
-    fire: [fire_boost_effect, fire_afterburn_effect, fire_tick_speed_effect, make_lv30_effect("fire", fire_boost_effect), fire_reset_effect, fire_dump_effect],
+    fire: [fire_boost_effect, fire_afterburn_effect, fire_tick_speed_effect, make_lv30_effect("fire", fire_boost_effect), fire_reset_effect, fire_torrent_effect],
     water: [water_ebb_effect, water_surge_effect, water_depth_effect, make_lv30_effect("water", water_ebb_effect), water_swell_effect, water_fill_effect],
 };
 
@@ -500,7 +493,7 @@ function water_ebb_tick() {
     const now = now_ms();
     if (now >= ebb.started_at + 2 * ebb.half_period_s * 1000) {
         ebb.started_at = now;
-        ebb.half_period_s = WATER_EBB_MIN_S + Math.random() * (WATER_EBB_MAX_S - WATER_EBB_MIN_S);
+        ebb.half_period_s = WATER_EBB_HALF_PERIOD_S;
     }
 }
 
@@ -803,7 +796,12 @@ class Rune {
     render() {
         const requirement = this.get_fill_requirement();
         set_text(this.amount_element, format_number(this.player_rune_object.level));
-        set_text(this.progress_element, `${format_number(this.player_rune_object.progress)}/${format_number(requirement)}`);
+        const progress_text = `${format_number(this.player_rune_object.progress)}/${format_number(requirement)}`;
+        set_text(this.progress_element, progress_text);
+        if (progress_text.length !== this.last_progress_chars) {
+            this.last_progress_chars = progress_text.length;
+            this.progress_element.style.setProperty("--progress_chars", progress_text.length);
+        }
 
         const fill_percentage = this.player_rune_object.progress / requirement * 100;
         if (fill_percentage !== this.last_fill_percentage) {

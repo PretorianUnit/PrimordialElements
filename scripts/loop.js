@@ -39,7 +39,7 @@ function run_logic(dt, tick_start) {
     generator_tick(dt);
     generator_unlocks_tick();
     remnants_tick();
-    auto_unleash_tick();
+    auto_unleash_tick(dt);
     crystals_tick(dt);
     core_tick(dt);
     unleash_tick(dt);
@@ -149,11 +149,11 @@ function get_progress_snapshot() {
 
 function show_offline_popup(away_ms, before, after) {
     const lines = [`Away for ${format_duration(away_ms)}`];
-    if (after.energy > before.energy) {
-        lines.push(`+${format_number(after.energy - before.energy)} Energy`);
+    if (after.energy.gt(before.energy)) {
+        lines.push(`+${format_number(after.energy.sub(before.energy))} Energy`);
     }
     if (after.core_fill > before.core_fill) {
-        const is_full = after.core_fill >= get_core_capacity();
+        const is_full = is_core_full(LOGIC_INTERVAL_MS);
         lines.push(`+${format_number(after.core_fill - before.core_fill)} Core Essence${is_full ? " (full)" : ""}`);
     }
     for (const name of Object.keys(after.runes)) {
@@ -202,7 +202,7 @@ function restore_engine_state() {
     crystals_active_untill = new Date(number_or(state.crystals_active_until, saved_at));
     are_crystals_generating = state.are_crystals_generating === true;
     crystal_streak_s = number_or(state.crystal_streak_s, crystal_streak_s);
-    thunder_charge = number_or(state.thunder_charge, thunder_charge);
+    thunder_charge = to_decimal(state.thunder_charge, thunder_charge);
 }
 
 function catch_up_offline(on_done) {

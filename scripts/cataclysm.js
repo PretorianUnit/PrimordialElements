@@ -20,19 +20,20 @@ let selected_alignment = null;
 let last_cataclysm_preview = null;
 
 function can_cataclysm() {
-    return get_cataclysm_energy() >= CATACLYSM_MIN_ENERGY;
+    return get_cataclysm_energy().gte(CATACLYSM_MIN_ENERGY);
 }
 
 // the tiny nudge keeps exact powers of 100 from rounding just under a step
 function get_elemental_shard_gain(energy) {
-    if (energy < Math.pow(10, ELEMENTAL_SHARD_MIN_LOG10)) {
+    const log10 = Decimal.log10(energy);
+    if (!(log10 >= ELEMENTAL_SHARD_MIN_LOG10)) { // also catches 0 (−Infinity)
         return 0;
     }
-    return 1 + Math.floor((Math.log10(energy) - ELEMENTAL_SHARD_MIN_LOG10) / ELEMENTAL_SHARD_STEP_LOG10 + 1e-9);
+    return 1 + Math.floor((log10 - ELEMENTAL_SHARD_MIN_LOG10) / ELEMENTAL_SHARD_STEP_LOG10 + 1e-9);
 }
 
 function get_energy_for_elemental_shards(shards) {
-    return Math.pow(10, ELEMENTAL_SHARD_MIN_LOG10 + ELEMENTAL_SHARD_STEP_LOG10 * (shards - 1));
+    return Decimal.pow(10, ELEMENTAL_SHARD_MIN_LOG10 + ELEMENTAL_SHARD_STEP_LOG10 * (shards - 1));
 }
 
 // only a new best for that element adds any
@@ -50,8 +51,8 @@ function cataclysm(alignment) {
     const remnants_gained = get_elemental_shard_gain(get_cataclysm_energy());
     player.realm_remnants += remnants_gained;
     player.total_realm_remnants += remnants_gained;
-    player.max_energy_this_cataclysm = 0;
-    player.energy_earned_this_cataclysm = 0;
+    player.max_energy_this_cataclysm = new Decimal(0);
+    player.energy_earned_this_cataclysm = new Decimal(0);
     const kept_min_speed_bought = has_remnant_upgrade("expedite_2") ? Math.floor(player.start_speed_bought / 2) : 0;
     reset_condense_layer();
     player.start_speed_bought = kept_min_speed_bought;
@@ -187,11 +188,11 @@ cataclysm_modal.addEventListener("click", event => {
 function render_cataclysm_preview(enabled) {
     let html = "";
     if (!enabled) {
-        html = `Earn ${format_number(Math.ceil(CATACLYSM_MIN_ENERGY - get_cataclysm_energy()))} more Energy`;
+        html = `Earn ${format_number(Decimal.sub(CATACLYSM_MIN_ENERGY, get_cataclysm_energy()).ceil())} more Energy`;
     }
     else {
         const energy = get_cataclysm_energy();
-        const still_needed = shards => format_number(Math.ceil(get_energy_for_elemental_shards(shards) - energy));
+        const still_needed = shards => format_number(get_energy_for_elemental_shards(shards).sub(energy).ceil());
         const gain = get_elemental_shard_gain(energy);
         const remnants_html = `+${format_number(gain)} ${realm_remnant_icon()}`;
         const remnants_next = still_needed(gain + 1);

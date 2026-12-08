@@ -43,11 +43,11 @@
         <div id="resources_panel">
             <span>ENERGY <span id="resources_energy_value"></span></span>
             <span class="resources_separator">│</span>
-            <span id="resources_empty_shards" class="resources_item"><span id="resources_empty_shards_value"></span></span>
+            <span id="resources_empty_shards" class="resources_item"><span id="resources_empty_shards_value" class="resources_value"></span></span>
             <span class="resources_separator">│</span>
             <span id="resources_runes" class="resources_row"></span>
             <span class="resources_separator resources_after_cataclysm">│</span>
-            <span id="resources_remnants" class="resources_item resources_after_cataclysm"><span id="resources_remnants_value"></span></span>
+            <span id="resources_remnants" class="resources_item resources_after_cataclysm"><span id="resources_remnants_value" class="resources_value"></span></span>
             <span class="resources_separator resources_after_cataclysm">│</span>
             <span id="resources_shards" class="resources_row resources_after_cataclysm"></span>
         </div>
@@ -115,7 +115,7 @@
                                 <div id="increment_upgrade" class="labeled_upgrade">
                                     <p id="power_production" class="upgrade_label">Power: <span id="production_value"></span></p>
                                     <button id="increment_upgrade_button">+<span id="increment_upgrade_value">1</span> Power<br><span id="increment_upgrade_cost"></span>
-                                        <span id="power_bought_count" class="hover_hint"><span id="power_upgrades_bought">0</span> Purchased Upgrades</span>
+                                        <span id="power_bought_count" class="hover_hint"><span id="power_upgrades_bought">0</span> Upgrades</span>
                                     </button>
                                     <label id="power_auto_buy_toggle" class="auto_buy_toggle"><span class="auto_buy_caption">AUTO</span><input type="checkbox" id="power_auto_buy_checkbox"><span class="auto_buy_switch"></span></label>
                                 </div>
@@ -273,7 +273,12 @@
             </div>
 
             <div id="feats_tab">
+                <div id="feats_views" hidden>
+                    <button id="feats_view_main" class="feats_view_button is_selected"><img src="assets/icons/feats/trophy_sparkle.svg" alt="Feats"></button>
+                    <button id="feats_view_secret" class="feats_view_button">?</button>
+                </div>
                 <div id="feats_grid"></div>
+                <div id="secret_feats_grid" hidden></div>
             </div>
 
             <div id="research_tab">
@@ -292,8 +297,8 @@
                 </div>
                 <label id="save_file_setting">Export file name: <input type="text" id="save_file_name" placeholder="primordial_elements" spellcheck="false">.txt</label>
                 <input type="file" id="import_file_input" accept=".txt,text/plain" hidden>
-                <label id="skip_offline_setting"><input type="checkbox" id="skip_offline_checkbox"> Don't calculate offline progress on Import</label>
-                <label id="mouseover_mode_setting"><input type="checkbox" id="mouseover_mode_checkbox"> <span id="mouseover_mode_label">Mouseover mode: hovering acts as holding</span></label>
+                <label id="skip_offline_setting" class="auto_buy_toggle auto_buy_toggle_inline settings_toggle"><input type="checkbox" id="skip_offline_checkbox"><span class="auto_buy_switch"></span>Don't calculate offline progress on Import</label>
+                <label id="mouseover_mode_setting" class="auto_buy_toggle auto_buy_toggle_inline settings_toggle"><input type="checkbox" id="mouseover_mode_checkbox"><span class="auto_buy_switch"></span><span id="mouseover_mode_label">Mouseover mode: hovering acts as holding</span></label>
             </div>
         </div>
 
@@ -325,6 +330,7 @@
 
         <div id="upgrade_tooltip" class="hover_hint" hidden></div>
 
+        <script src="scripts/vendor/break_infinity.min.js"></script>
         <script src="scripts/utils.js"></script>
         <script src="scripts/save.js"></script>
         <script src="scripts/game.js"></script>

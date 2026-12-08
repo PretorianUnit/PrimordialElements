@@ -94,7 +94,7 @@ if (!player.unlocked_goals.includes("go005")) {
 const is_node_researched = id => player.researched_nodes.includes(id);
 const is_node_open = node => !is_node_researched(node.id) && node.requires.every(is_node_researched);
 const is_shard_requirement_met = (name, amount) => player.elemental_shards[name] >= amount;
-const is_reach_requirement_met = req => RESEARCH_REACH_TYPES[req.type].get_best(req) >= req.amount;
+const is_reach_requirement_met = req => Decimal.gte(RESEARCH_REACH_TYPES[req.type].get_best(req), req.amount);
 
 function are_node_requirements_met(node) {
     return Object.entries(node.shards).every(([name, amount]) => is_shard_requirement_met(name, amount))
@@ -103,7 +103,7 @@ function are_node_requirements_met(node) {
 
 function update_all_time_best() {
     const records = player.all_time_best;
-    records.energy_in_cataclysm = Math.max(records.energy_in_cataclysm, player.max_energy_this_cataclysm);
+    records.energy_in_cataclysm = Decimal.max(records.energy_in_cataclysm, player.max_energy_this_cataclysm);
     records.ticks_per_sec = Math.max(records.ticks_per_sec, generator_speed);
     records.crystals = Math.max(records.crystals, get_total_crystals());
     records.max_core = Math.max(records.max_core, get_core_capacity());

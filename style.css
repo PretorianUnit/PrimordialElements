@@ -589,7 +589,8 @@ button:hover > .hover_hint,
     border-color: #7ddc81;
 }
 
-.tabs button.has_notification::after {
+.tabs button.has_notification::after,
+.feats_view_button.has_notification::after {
     content: "";
     position: absolute;
     top: 6px;
@@ -644,6 +645,23 @@ button:hover > .hover_hint,
 
 .resources_separator {
     color: darkgray;
+}
+
+/* fixed-width cells (the font is monospace), so changing numbers don't shift the bar */
+#resources_energy_value, .resources_value {
+    display: inline-block;
+}
+
+#resources_energy_value {
+    min-width: 8ch; /* "1.23e100" */
+}
+
+.resources_value {
+    min-width: 3ch;
+}
+
+#resources_remnants_value {
+    min-width: 4ch;
 }
 
 .resources_row {
@@ -830,7 +848,7 @@ button:hover > .hover_hint,
         justify-content: space-between;
         align-items: center;
         margin-bottom: 6px;
-        font-size: 0.9em;
+        font-size: 0.9rem; /* rem: the Actives panel's smaller font would shrink its header */
         letter-spacing: 0.1em;
         color: #aaa;
     }
@@ -852,6 +870,30 @@ button:hover > .hover_hint,
         padding: 10px 8px;
         margin: 3px;
     }
+
+    /* the top bar: buttons sized to their labels, so "Knowledge" / "Settings" stay inside their borders */
+    #main_tabs button {
+        flex: 1 1 auto;
+        min-width: 0;
+        padding: 12px 4px;
+        margin: 2px;
+        font-size: 0.8em;
+    }
+
+    /* 2 feats per row: four 150px cards don't fit */
+    #feats_tab #feats_grid { grid-template-columns: repeat(2, max-content); } /* #feats_tab: beats the later base rule */
+    #feats_tab #secret_feats_grid { grid-template-columns: repeat(2, 156px); }
+    /* hints open inward from the card's outer edge, so they stay on screen */
+    #feats_grid .feat:nth-child(odd) > .hover_hint { left: 0; transform: none; }
+    #feats_grid .feat:nth-child(even) > .hover_hint { left: auto; right: 0; transform: none; }
+    /* hidden secret feats break odd/even, so these hints stay card-wide */
+    #secret_feats_grid .feat > .hover_hint { max-width: 100%; }
+
+    /* 4 research nodes across a phone */
+    #research_tab #research_tree { gap: 70px; } /* #research_tab: beats the later base rules */
+    #research_tree .research_layer { gap: 50px; }
+    .research_layer > .research_node:first-child:not(:last-child) > .hover_hint { left: 0; transform: none; }
+    .research_layer > .research_node:last-child:not(:first-child) > .hover_hint { left: auto; right: 0; transform: none; }
 
     .foldable.is_folded .fold_header {
         margin-bottom: 0;
@@ -879,13 +921,68 @@ button:hover > .hover_hint,
     margin-top: 5px;
 }
 
+#feats_views {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 20px;
+}
+
+#feats_views[hidden],
+#feats_grid[hidden],
+#secret_feats_grid[hidden] {
+    display: none;
+}
+
+.feats_view_button {
+    position: relative;
+    width: 40px;
+    height: 40px;
+    margin: 0;
+    padding: 0;
+    font-size: 1.2em;
+    border: 1px solid #555;
+    background-color: #222;
+}
+
+button.feats_view_button {
+    color: #888;
+}
+
+.feats_view_button img {
+    display: block;
+    width: 24px;
+    height: 24px;
+    margin: auto;
+    filter: grayscale(1) brightness(0.7);
+}
+
+.feats_view_button.is_selected {
+    background-color: rgba(47, 82, 49, 0.441);
+    border-color: #7ddc81;
+}
+
+button.feats_view_button.is_selected {
+    color: #7ddc81;
+}
+
+.feats_view_button.is_selected img {
+    filter: none;
+}
+
 /* 4 per row: realm feats on the first, the rest below */
-#feats_grid {
+#feats_grid,
+#secret_feats_grid {
     display: grid;
     grid-template-columns: repeat(4, max-content);
     justify-content: center;
     gap: 16px;
     margin-top: 20px;
+}
+
+/* fixed columns: a few secret feats still line up with the regular ones, from the top-left */
+#secret_feats_grid {
+    grid-template-columns: repeat(4, 156px); /* .feat's 150px + border + the * rule's margin */
 }
 
 .feat {
@@ -1536,10 +1633,10 @@ button:hover > .hover_hint,
 }
 
 .rune_progress{
-    font-size: 14px;
-    /* reserve room for "99.9K/99.9K" so the tile never resizes as digits are added */
-    min-width: 11ch;
-
+    /* room for "99.9K/99.9K" (11ch at 14px, in px since ch follows the shrunk font); longer text shrinks to fit so the tile never resizes */
+    font-size: calc(14px * 11 / max(11, var(--progress_chars, 11)));
+    min-width: 92.5px;
+    white-space: nowrap;
 }
 .alignment_icon {
     width: 1em;
@@ -2599,11 +2696,24 @@ html.cataclysm_anim_playing #main_tabs {
     margin: 5px;
 }
 
-#skip_offline_setting,
-#mouseover_mode_setting {
-    display: block;
+/* the AUTO switch at normal text size */
+.settings_toggle {
+    width: fit-content;
     margin: 10px auto;
-    cursor: pointer;
+    gap: 10px;
+    font-size: inherit;
+    letter-spacing: normal;
+    white-space: normal;
+    text-align: left;
+}
+
+.settings_toggle .auto_buy_switch {
+    flex-shrink: 0;
+}
+
+/* the * rule centres every element */
+.settings_toggle > span {
+    text-align: inherit;
 }
 
 #save_file_setting {
@@ -2625,11 +2735,11 @@ html.cataclysm_anim_playing #main_tabs {
     margin-bottom: 30px;
 }
 
-/* one grid filled column by column, so cards in the same row share a height */
+/* one grid filled column by column; 1fr rows make every card as tall as the tallest */
 #remnants_columns {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
-    grid-template-rows: repeat(5, auto); /* title + REMNANT_ROW_COSTS.length */
+    grid-template-rows: auto repeat(4, 1fr); /* title + REMNANT_ROW_COSTS.length */
     grid-auto-flow: column;
     gap: 20px 40px;
     max-width: 960px;

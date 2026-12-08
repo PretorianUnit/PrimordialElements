@@ -35,8 +35,8 @@ const go003_secret_html = () => {
 // the earned sum only resets on Cataclysm, which needs goal 4 first, so for goals 3 and 4 it's all-time
 const energy_produced_requirement = amount => ({
     get_html: () => `${format_number(amount)} Energy produced in total`,
-    is_met: () => player.energy_earned_this_cataclysm >= amount,
-    get_progress_html: () => `Currently: ${format_number(Math.floor(player.energy_earned_this_cataclysm))}`,
+    is_met: () => player.energy_earned_this_cataclysm.gte(amount),
+    get_progress_html: () => `Currently: ${format_number(player.energy_earned_this_cataclysm.floor())}`,
 });
 
 const goals = {
@@ -164,7 +164,7 @@ function goals_tick() {
     render_current_goal_progress();
 
     const goal_data = goals[player.current_goal];
-    const is_met = goal_data.requirement ? goal_data.requirement.is_met() : resource_interfaces[goal_data.variable].get_value() >= goal_data.value;
+    const is_met = goal_data.requirement ? goal_data.requirement.is_met() : Decimal.gte(resource_interfaces[goal_data.variable].get_value(), goal_data.value);
 
     if (is_met) {
         unlock_goal(player.current_goal);

@@ -12,9 +12,10 @@ const core_frame_holder_element = document.getElementById("core_frame_holder");
 const CORE_FRAME_DIR = "assets/icons/cores/";
 const CORE_CAPACITY = 5e4;
 const AIR_CORE_BASE_PER_SEC = 20;
-const AIR_CORE_PER_TICK = 0.4;
+const AIR_CORE_PER_SQRT_TICK = 4;
+const get_air_core_per_sec = () => AIR_CORE_BASE_PER_SEC + AIR_CORE_PER_SQRT_TICK * Math.sqrt(generator_speed);
 const EARTH_CORE_BASE_PER_SEC = 20;
-const EARTH_CORE_PER_CRYSTAL = 0.4;
+const EARTH_CORE_PER_SQRT_CRYSTAL = 10;
 // 12 × (1 + max Core Essence / 20K)^0.6
 const WATER_CORE_BASE_PER_SEC = 12;
 const WATER_CORE_SCALE = 2e4;
@@ -25,7 +26,7 @@ const FIRE_CORE_FULL_PER_SEC = 5;
 const FIRE_CORE_MISSING_BOOST = 12;
 const FIRE_CORE_EMPTY_PER_SEC = FIRE_CORE_FULL_PER_SEC * (1 + FIRE_CORE_MISSING_BOOST);
 const CORE_HINTS = {
-    air: "Fills steadily, faster with Engine ticks",
+    air: "Fills steadily, faster with faster Engine",
     earth: "Fills steadily, faster while crystals are active",
     water: "Fills steadily, faster the bigger it is",
     fire: "Fills faster the emptier it is",
@@ -42,7 +43,7 @@ const OVERFLOW_ROOT = 4;
 const get_research_unleash_capacity_multiplier = () => is_node_researched("water_1") ? Math.pow(get_best_unleash_power_multiplier(), 1 / OVERFLOW_ROOT) : 1;
 
 function get_earth_core_per_sec() {
-    return EARTH_CORE_BASE_PER_SEC + (are_crystals_generating ? EARTH_CORE_PER_CRYSTAL * get_total_crystals() : 0);
+    return EARTH_CORE_BASE_PER_SEC + (are_crystals_generating ? EARTH_CORE_PER_SQRT_CRYSTAL * Math.sqrt(get_total_crystals()) : 0);
 }
 
 // fill at which fire's rate is half its empty rate
@@ -58,8 +59,8 @@ function get_core_fill_percent() {
 // "/": ÷ looks like + in Roboto Mono
 function get_core_formula_text() {
     const formulas = {
-        air: `${AIR_CORE_BASE_PER_SEC} + ${AIR_CORE_PER_TICK} per Engine tick`,
-        earth: `${EARTH_CORE_BASE_PER_SEC} + ${EARTH_CORE_PER_CRYSTAL} × crystals while crystals are active`,
+        air: `${AIR_CORE_BASE_PER_SEC} + ${AIR_CORE_PER_SQRT_TICK} × √ticks/sec`,
+        earth: `${EARTH_CORE_BASE_PER_SEC} + ${EARTH_CORE_PER_SQRT_CRYSTAL} × √crystals while crystals are active`,
         water: `${WATER_CORE_BASE_PER_SEC} × (1 + max Core Essence / ${format_number(WATER_CORE_SCALE)})^${WATER_CORE_EXPONENT}`,
         fire: `${FIRE_CORE_FULL_PER_SEC} × ${1 + FIRE_CORE_MISSING_BOOST} / (${1 + FIRE_CORE_MISSING_BOOST} - ${FIRE_CORE_MISSING_BOOST} × ${format_number(Math.round(100 - get_core_fill_percent()))}% missing)`,
     };
@@ -89,17 +90,14 @@ function get_core_uncapped_rate() {
     return (get_core_base_rate() + get_tribute_core_per_sec()) * get_core_gain_multiplier();
 }
 
-on_generator_ticks(ticks => {
-    if (player.alignment === "air") {
-        add_core_fill(ticks * AIR_CORE_PER_TICK);
-    }
-});
+// max Core Essence can grow a hair every tick (Confluence feeds Overflow), so a clamped core reads just short of it
+const is_core_full = dt => player.core_fill + get_core_uncapped_rate() * dt / 1000 >= get_core_capacity();
 
 function core_tick(dt) {
     const seconds = dt / 1000;
     switch (player.alignment) {
-        case "air": // ticks add theirs in the listener above
-            add_core_fill(AIR_CORE_BASE_PER_SEC * seconds);
+        case "air":
+            add_core_fill(get_air_core_per_sec() * seconds);
             break;
         case "earth":
             add_core_fill(get_earth_core_per_sec() * seconds);
@@ -120,7 +118,7 @@ function core_tick(dt) {
 
 // must match core_tick's rules
 function get_core_rate() {
-    if (player.core_fill >= get_core_capacity()) {
+    if (is_core_full(LOGIC_INTERVAL_MS)) {
         return 0;
     }
     return get_core_uncapped_rate();
@@ -129,7 +127,7 @@ function get_core_rate() {
 function get_core_base_rate() {
     switch (player.alignment) {
         case "air":
-            return AIR_CORE_BASE_PER_SEC + (is_generator_running() ? AIR_CORE_PER_TICK * generator_speed : 0);
+            return get_air_core_per_sec();
         case "earth":
             return get_earth_core_per_sec();
         case "water":
