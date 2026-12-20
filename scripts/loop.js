@@ -3,7 +3,7 @@
 const LOGIC_INTERVAL_MS = 20;
 const CATCH_UP_THRESHOLD_MS = 1000;
 const CATCH_UP_MIN_STEP_MS = 100;
-const CATCH_UP_MAX_STEPS = 2000000; // absences over ~55h use bigger steps
+const CATCH_UP_MAX_STEPS = 12 * 60 * 60 * 1000 / CATCH_UP_MIN_STEP_MS; // absences over 12h use bigger steps
 const OFFLINE_POPUP_MIN_MS = 60 * 1000;
 const CATCH_UP_SLICE_MS = 30;
 const LONG_GAP_MS = 60 * 1000;
@@ -34,6 +34,9 @@ const CATCH_UP_MESSAGES = [
 
 function run_logic(dt, tick_start) {
     player.time_played_ms += dt;
+    if (player.alignment) {
+        player.time_by_alignment_ms[player.alignment] += dt;
+    }
     // order matters: the Engine sees crystals that ran out during this dt, FULL auto-Unleash sees a full core,
     // and earth's core reads whether crystals are active
     generator_tick(dt);
@@ -50,6 +53,9 @@ function run_logic(dt, tick_start) {
     goals_tick();
     feats_tick();
     research_tick();
+    lords_tick(dt);
+    minors_tick(dt);
+    auto_cataclysm_tick();
 }
 
 function advance_time(from_ms, to_ms) {
@@ -163,7 +169,7 @@ function show_offline_popup(away_ms, before, after) {
         }
         const from_level = before.runes[name].level;
         const to_level = after.runes[name].level;
-        const levels = to_level > from_level ? ` (Lv ${format_number(from_level)} → ${format_number(to_level)})` : "";
+        const levels = to_level > from_level ? ` (lvl ${format_number(from_level)} → ${format_number(to_level)})` : "";
         lines.push(`+${format_number(gained)} exp to ${rune_icon(name)} ${name}${levels}`);
     }
     if (lines.length === 1) {
@@ -186,8 +192,9 @@ function shift_saved_times(delta_ms) {
     player.earth_focus.switch_at = shift(player.earth_focus.switch_at);
     player.water_ebb.started_at = shift(player.water_ebb.started_at);
     player.rune_activation_times = player.rune_activation_times.map(time => time + delta_ms);
+    player.full_unleash_times = player.full_unleash_times.map(time => time + delta_ms);
     crystal_cooldown = new Date(crystal_cooldown.getTime() + delta_ms);
-    crystals_active_untill = new Date(crystals_active_untill.getTime() + delta_ms);
+    crystals_active_untill += delta_ms;
 }
 
 // a new game has no saved state: the defaults stay
@@ -199,11 +206,9 @@ function restore_engine_state() {
     last_speed_lift = number_or(state.last_speed_lift, last_speed_lift);
     const saved_at = offline_since ?? Date.now();
     crystal_cooldown = new Date(number_or(state.crystal_cooldown, saved_at));
-    crystals_active_untill = new Date(number_or(state.crystals_active_until, saved_at));
+    crystals_active_untill = number_or(state.crystals_active_until, saved_at);
     are_crystals_generating = state.are_crystals_generating === true;
-    crystal_streak_s = number_or(state.crystal_streak_s, crystal_streak_s);
-    thunder_charge = to_decimal(state.thunder_charge, thunder_charge);
-}
+    crystal_streak_s = number_or(state.crystal_streak_s, crystal_streak_s);}
 
 function catch_up_offline(on_done) {
     restore_engine_state();
@@ -239,6 +244,7 @@ function render() {
     condense_render();
     cataclysm_render();
     remnants_render();
+    statistics_render();
     core_render();
     unleash_render();
     tributes_render(); // after core_render: uses its visibility
@@ -248,6 +254,9 @@ function render() {
     goals_render();
     feats_render();
     research_render();
+    lords_render();
+    minors_render();
+    settle_held_sizes();
     if (!loading_screen.hidden && !loading_screen.classList.contains("is_catching_up")) {
         hide_loading_screen(); // after the render, so the first frame shown is a finished one
     }

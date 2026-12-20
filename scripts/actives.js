@@ -24,14 +24,40 @@ for (const [name, tab] of Object.entries(ACTIVES_TABS)) {
     actives_tabs_element.appendChild(button);
 }
 
+const actives_sort_element = document.getElementById("actives_sort");
+const actives_sort_buttons = actives_sort_element.querySelectorAll(".auto_buy_mode");
+for (const button of actives_sort_buttons) {
+    button.addEventListener("click", () => { player.actives_sort = button.dataset.sort; });
+}
+
+// by level, or by element (the alignment order) then level
+function compare_active_effects(a, b) {
+    if (player.actives_sort === "element" && a.rune_name !== b.rune_name) {
+        return ALIGNMENTS.indexOf(a.rune_name) - ALIGNMENTS.indexOf(b.rune_name);
+    }
+    return a.unlock_level - b.unlock_level;
+}
+
+// every seen Active, also below its level (shown off): the list doesn't change as levels reset and climb back
 function get_shown_active_effects() {
     return Object.entries(rune_effects).flatMap(([rune_name, effects]) =>
-        effects.filter((effect, index) => effect.activatable && index < player.runes[rune_name].revealed_effects && effect.is_unlocked()))
-        .sort((a, b) => a.unlock_level - b.unlock_level);
+        effects.filter((effect, index) => effect.is_activatable() && index < player.runes[rune_name].revealed_effects))
+        .sort(compare_active_effects);
+}
+
+// hidden, not removed, on the Core tab, so switching tabs doesn't move the panel's content
+function render_actives_sort() {
+    actives_sort_element.style.visibility = actives_tab === "runes" ? "" : "hidden";
+    for (const button of actives_sort_buttons) {
+        const is_selected = button.dataset.sort === player.actives_sort;
+        button.classList.toggle("is_selected", is_selected);
+        button.setAttribute("aria-checked", is_selected);
+    }
 }
 
 function build_actives_list(effects) {
     actives_list_element.innerHTML = "";
+    actives_rows.forEach(row => row.size_hold.release());
     actives_rows = [];
     actives_core = null;
     if (actives_tab === "core") {
@@ -50,7 +76,15 @@ function build_actives_list(effects) {
         element.appendChild(button);
         add_auto_active_listener(element, effect);
         actives_list_element.appendChild(element);
-        actives_rows.push({effect: effect, text_element: element.querySelector(".actives_row_text > span:last-child"), button: button, last_text: null});
+        // a row doesn't shrink when its text briefly wraps to fewer lines (values and "[next …]" come and go every
+        // run), so the rows below don't jump
+        const row = {effect: effect, element: element, text_element: element.querySelector(".actives_row_text > span:last-child"), button: button, last_text: null};
+        row.size_hold = create_size_hold(element, {
+            measure: target => { target.style.minHeight = ""; return target.offsetHeight; }, // update re-applies the hold
+            shrink_after_ms: SIZE_SHRINK_AFTER_MS,
+            on_reset: () => { row.last_text = null; },
+        });
+        actives_rows.push(row);
     }
 }
 
@@ -64,7 +98,8 @@ function build_actives_core() {
         `<div class="actives_discharge" hidden><button class="discharge_button">Unleash</button><p class="actives_flux"></p></div>`;
     actives_list_element.appendChild(core_element);
     setup_unleash_button(core_element.querySelector(".discharge_button"), false);
-    core_element.querySelector(".discharge_button").after(create_auto_unleash_mode_toggle());
+    const pour_element = create_unleash_pour_element();
+    core_element.querySelector(".discharge_button").after(pour_element, create_auto_unleash_mode_toggle());
     actives_core = {
         fill_element: core_element.querySelector(".actives_core_fill"),
         amount_element: core_element.querySelector(".actives_core_amount"),
@@ -72,6 +107,7 @@ function build_actives_core() {
         discharge_element: core_element.querySelector(".actives_discharge"),
         discharge_button: core_element.querySelector(".discharge_button"),
         unleash_text_element: core_element.querySelector(".actives_flux"),
+        pour_element,
     };
 }
 
@@ -84,6 +120,7 @@ function render_actives_core() {
     if (!actives_core.discharge_element.hidden) {
         actives_core.discharge_button.classList.toggle("is_held", is_unleash_pouring() && player.core_fill > 0);
         actives_core.discharge_button.disabled = !can_unleash() && !is_unleash_pouring();
+        render_unleash_pour(actives_core.pour_element);
         set_html_if_changed(actives_core.unleash_text_element, get_unleash_text());
     }
 }
@@ -118,6 +155,7 @@ function actives_render() {
     for (const button of actives_tabs_element.children) {
         button.classList.toggle("is_active", button.dataset.tab === actives_tab);
     }
+    render_actives_sort();
     const effects = actives_tab === "runes" ? get_shown_active_effects() : [];
     const key = actives_tab + "|" + effects.map(effect => effect.id).join(",");
     if (key !== actives_rows_key) {
@@ -137,7 +175,9 @@ function actives_render() {
         if (text !== row.last_text) {
             row.last_text = text;
             row.text_element.innerHTML = text;
+            row.size_hold.update();
         }
+        row.element.classList.toggle("is_off", !row.effect.is_unlocked());
         render_activate_button(row.effect, row.button);
     }
     fit_actives_list();

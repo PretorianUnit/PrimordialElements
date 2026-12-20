@@ -12,7 +12,7 @@ const crystal_cooldown_time_object = document.getElementById("crystal_cooldown_t
 const crystal_seconds_per_crystal = 1;
 const crystal_cooldown_seconds = 10;
 let crystal_cooldown = new Date(now_ms());
-let crystals_active_untill = new Date(now_ms());
+let crystals_active_untill = now_ms(); // ms, not a Date: a long enough burst runs past the last date a Date can hold
 let are_crystals_generating = false;
 let crystal_streak_s = 0;
 
@@ -33,8 +33,8 @@ function get_total_crystals () {
 }
 
 function get_current_ctystal_cost() {
-    const crystal_cost = Decimal.pow(crystal_cost_increment, player.crystals_bought).mul(BASE_CRYSTAL_COST);
-    return player.bought_upgrades.includes("up003") ? crystal_cost.mul(get_current_upgrade_effect("up003")) : crystal_cost;
+    const steps = player.bought_upgrades.includes("up003") ? get_current_upgrade_effect("up003") : 0;
+    return Decimal.pow(crystal_cost_increment, player.crystals_bought - steps).mul(BASE_CRYSTAL_COST);
 }
 
 function get_crystal_seconds_per_crystal() {
@@ -47,7 +47,7 @@ let last_total_crystals = null;
 function extend_burst_by_new_crystals() {
     const total = get_total_crystals();
     if (are_crystals_generating && last_total_crystals !== null && total > last_total_crystals) {
-        crystals_active_untill = new Date(crystals_active_untill.getTime() + (total - last_total_crystals) * get_crystal_seconds_per_crystal() * 1000);
+        crystals_active_untill += (total - last_total_crystals) * get_crystal_seconds_per_crystal() * 1000;
     }
     last_total_crystals = total;
 }
@@ -60,6 +60,7 @@ function buy_a_crystal() {
     spend_energy(cost);
     mark_basic_purchase();
     player.crystals_bought += 1;
+    player.has_bought_crystal_this_cataclysm = true;
 }
 set_buy_button(crystal_purchase_button, buy_a_crystal);
 
@@ -67,16 +68,24 @@ const crystals_buy_max_button = document.getElementById("crystals_buy_max");
 const crystals_buy_max_count_element = document.getElementById("crystals_buy_max_count");
 const crystals_buy_max_noun_element = document.getElementById("crystals_buy_max_noun");
 const crystals_buy_max_cost_element = document.getElementById("crystals_buy_max_cost");
+// one line each: a price or count changing length would re-centre the whole label. The drawer holds its whole
+// label (left-aligned inside): its parts held separately add up wider than the drawer
+hold_largest_size([crystals_cost_object, document.getElementById("crystals_buy_max_label")]);
 
+// in one go: a flood of Energy (and Actuation's discount) can afford millions, too many to buy one by one
 function buy_max_crystals() {
-    while (player.energy.gte(get_current_ctystal_cost())) {
-        buy_a_crystal();
+    const {count, total_cost} = get_buy_max_preview(get_current_ctystal_cost(), crystal_cost_increment);
+    if (count === 0) {
+        return;
     }
+    spend_energy(total_cost);
+    mark_basic_purchase();
+    player.crystals_bought += count;
+    player.has_bought_crystal_this_cataclysm = true;
 }
 crystals_buy_max_button.onclick = buy_max_crystals;
 
 function set_crystal_cooldown () {
-    thunder_on_crystals_end();
     are_crystals_generating=false;
     player.air_rush_uses = 0;
     if (player.crystal_skip_primed > 0) {
@@ -102,10 +111,9 @@ function get_crystal_burst_seconds() {
 
 function activate_crystals() {
     const activation_seconds = get_crystal_burst_seconds();
-    reset_thunder_charge();
 
     are_crystals_generating = true;
-    crystals_active_untill = new Date(now_ms() + activation_seconds * 1000);
+    crystals_active_untill = now_ms() + activation_seconds * 1000;
 }
 
 function monitor_crystals() {
@@ -125,7 +133,7 @@ function monitor_crystals() {
         {
             activate_crystals();
         }
-        else if(are_crystals_generating && (crystals_active_untill < new Date(now_ms()))) {
+        else if(are_crystals_generating && (crystals_active_untill < now_ms())) {
             set_crystal_cooldown();
         }
     }
@@ -133,7 +141,9 @@ function monitor_crystals() {
 
 let crystal_growth_timer = null;
 const CRYSTAL_GROWTH_PERIOD_S = 60;
-const get_crystal_growth_period_s = () => CRYSTAL_GROWTH_PERIOD_S / get_stability_multiplier() / get_geological_activity_multiplier();
+// the Earth Minor's speed adds to Geological Activity's (only to speed, not to the Lattice's size)
+const get_crystal_growth_period_s = () => CRYSTAL_GROWTH_PERIOD_S / get_stability_multiplier()
+    / (get_geological_activity_multiplier() + get_earth_minor_lattice_speed_percent() / 100);
 
 function set_growth_cooldown() {
     crystal_growth_timer = new Date(now_ms() + get_crystal_growth_period_s() * 1000);
@@ -159,6 +169,7 @@ function crystal_growth_monitor() {
     }
     else if (crystal_growth_timer < new Date(now_ms())) {
         player.extra_crystals += 1;
+        add_minor_exp("earth", EARTH_GROWTH_EXP);
         set_growth_cooldown();
     }
 }
@@ -186,7 +197,7 @@ function crystals_render() {
     set_text(crystals_buy_max_cost_element, format_number(Decimal.ceil(buy_max.count ? buy_max.total_cost : cost)));
 
     const bonus_crystals = get_total_crystals() - player.crystals_bought;
-    set_text(crystals_number_object, player.crystals_bought + (bonus_crystals ? ` + ${bonus_crystals}` : ""));
+    set_text(crystals_number_object, format_long_number(player.crystals_bought) + (bonus_crystals ? ` + ${format_long_number(bonus_crystals)}` : ""));
 
     set_text_gliding(crystal_seconds_per_crystal_object, format_seconds(get_crystal_seconds_per_crystal()), crystal_tooltip_line_1);
     set_text_gliding(crystal_active_time_object, format_seconds(get_crystal_burst_seconds()), crystal_tooltip_line_1);
@@ -196,8 +207,8 @@ function crystals_render() {
     if (crystal_cooldown > current_time){
         set_text(crystal_timer_object, "Recharging: " + ((crystal_cooldown - current_time) / 1000).toFixed(2));
     }
-    else if (crystals_active_untill > current_time) {
-        set_text(crystal_timer_object, "Active: " + ((crystals_active_untill - current_time) / 1000).toFixed(2));
+    else if (crystals_active_untill > current_time.getTime()) {
+        set_text(crystal_timer_object, "Active: " + format_long_number((crystals_active_untill - current_time.getTime()) / 1000, 2));
     }
     else {
         set_text(crystal_timer_object, get_total_crystals() ? "Ready!" : " ");

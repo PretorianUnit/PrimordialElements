@@ -98,10 +98,9 @@ function capture_engine_state() {
         tick_progress: tick_progress,
         last_speed_lift: last_speed_lift,
         crystal_cooldown: crystal_cooldown.getTime(),
-        crystals_active_until: crystals_active_untill.getTime(),
+        crystals_active_until: crystals_active_untill,
         are_crystals_generating: are_crystals_generating,
         crystal_streak_s: crystal_streak_s,
-        thunder_charge: thunder_charge,
     };
 }
 
@@ -148,6 +147,16 @@ function migrate_save(data) {
     let version = typeof data.version === "number" ? data.version : 1;
     // when SAVE_VERSION goes up, add a step here, e.g.
     // if (version === 1) { ...change data.player...; version = 2; }
+    // the one auto-activated rune Active became a list (the Air Minor allows more)
+    if (data.player && "auto_active" in data.player && !("auto_actives" in data.player)) {
+        data.player.auto_actives = data.player.auto_active ? [data.player.auto_active] : [];
+    }
+    // Tribute 6 came later
+    if (Array.isArray(data.player?.tributes)) {
+        while (data.player.tributes.length < 6) {
+            data.player.tributes.push(0);
+        }
+    }
     data.version = version;
 }
 

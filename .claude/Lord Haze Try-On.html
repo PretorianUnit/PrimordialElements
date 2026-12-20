@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Lord Haze Try-On</title>
+<meta name="claude:search" content="A try-on page for game art. Upload drawings of elemental lords and see each one glow through drifting fog. Pick an element colour, scrub the reveal, and tune warp, blur, glow and fog. Black screen with green outlined controls, like an incremental game. Also: haze effect previewer, fog mask tester.">
+<style>
+/* VOICE a tool inside the game's own world
+   IDEA the game's realm panel, with the lord standing in the fog
+   PICTURE the live haze scene
+   COLOUR black, white text, game green lines, element colours
+   TYPE Roboto Mono
+   LAYOUT scene first, controls under it; one column on a phone */
+:root{color-scheme:dark;--line:#43a047;--c1:#2f6fe0}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#000;color:#f2f2f2;font:15px/1.5 "Roboto Mono",ui-monospace,Menlo,monospace}
+main{max-width:980px;margin:auto;padding:20px 16px 40px}
+h1{font-size:24px;font-weight:500;margin:0}
+button,.up{font:inherit;color:#fff;background:#000;border:2px solid var(--line);min-height:44px;padding:8px 14px;cursor:pointer;display:inline-flex;align-items:center}
+button:hover,.up:hover{background:#142014}
+button[aria-pressed=true]{background:#232d23;border-color:#81e086}
+button:focus-visible,input:focus-visible,.up:focus-within{outline:2px solid #fff;outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.top{justify-content:space-between;margin-bottom:14px}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+[hidden]{display:none!important}
+#scene{position:relative;aspect-ratio:680/460;max-height:72vh;margin:auto;background:#030305;overflow:hidden;isolation:isolate}
+#scene.drop{outline:2px dashed #81e086}
+#scene>div{position:absolute;inset:0}
+#amb{opacity:.16;background:#a89fcf}
+#halo{opacity:.4;background:radial-gradient(closest-side,var(--c1),transparent)}
+#lord svg{width:100%;height:100%;display:block}
+.fog{animation:drift 90s linear infinite}
+@keyframes drift{to{-webkit-mask-position:600px 0,-420px 420px;mask-position:600px 0,-420px 420px}}
+@media(prefers-reduced-motion:reduce){.fog{animation:none}}
+#msg{color:#ffab91;margin:8px 0;min-height:1.5em}
+#list{margin-bottom:18px}
+#list button{flex-direction:column;gap:4px;padding:6px;width:104px;font-size:13px}
+#list canvas{width:88px;height:60px;background:#0b0b10}
+#list span{width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center}
+.ctl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px 32px;margin-top:18px;border-top:1px solid #444;padding-top:18px}
+.ctl label.s{display:grid;grid-template-columns:8.5em minmax(0,1fr) 3em;gap:10px;align-items:center;min-height:36px}
+output{text-align:right}
+input[type=range]{width:100%;accent-color:#66bb6a}
+input[type=checkbox]{width:20px;height:20px;accent-color:#66bb6a}
+.chk{display:inline-flex;gap:8px;align-items:center;min-height:44px;margin-right:12px}
+.wide{grid-column:1/-1}
+@media(max-width:640px){.ctl{grid-template-columns:minmax(0,1fr)}}
+</style></head><body><main>
+<div class="row top"><h1>Lord haze try-on</h1>
+<label class="up">Upload drawings<input class="vh" type="file" id="file" multiple accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg"></label></div>
+<div id="scene">
+ <div id="amb" class="fog"></div><div id="halo" class="fog"></div>
+ <div id="lord" class="fog"><svg viewBox="0 0 680 460" role="img" aria-label="Selected drawing in the haze"><defs>
+  <filter id="warp" filterUnits="userSpaceOnUse" x="0" y="0" width="680" height="460" color-interpolation-filters="sRGB">
+   <feTurbulence type="fractalNoise" baseFrequency="0.012" numOctaves="3" seed="8" result="n"/>
+   <feDisplacementMap id="disp" in="SourceGraphic" in2="n" scale="30" xChannelSelector="R" yChannelSelector="G" result="d"/>
+   <feGaussianBlur id="b1" in="d" stdDeviation="2" result="s"/>
+   <feGaussianBlur in="d" stdDeviation="22" result="w"/>
+   <feComponentTransfer in="w" result="g"><feFuncA id="glowA" type="linear" slope="1"/></feComponentTransfer>
+   <feMerge><feMergeNode in="g"/><feMergeNode in="s"/></feMerge>
+  </filter></defs><g id="art" filter="url(#warp)"><image id="pic" width="680" height="460"/></g></svg></div>
+</div>
+<p id="msg" role="status"></p>
+<div class="row" id="list"></div>
+<div class="row" id="tints" role="group" aria-label="Colour"></div>
+<div class="ctl">
+ <div class="row wide"><label class="chk"><input type="checkbox" id="haze" checked>Haze</label>
+ <label class="chk"><input type="checkbox" id="cut">Remove background</label>
+ <label class="chk"><input type="checkbox" id="mir">Mirror left half</label></div>
+ <label class="s wide">Reveal<input type="range" id="reveal" min="0" max="100" value="100"><output></output></label>
+ <label class="s">Size<input type="range" id="size" min="30" max="130" value="90"><output></output></label>
+ <label class="s">Edge warp<input type="range" id="warpA" min="0" max="100" value="30"><output></output></label>
+ <label class="s">Blur<input type="range" id="blur" min="0" max="15" step="0.5" value="2.5"><output></output></label>
+ <label class="s">Glow<input type="range" id="glow" min="0" max="200" value="100"><output></output></label>
+ <label class="s">Fog tearing<input type="range" id="tear" min="0" max="100" value="60"><output></output></label>
+ <div class="row"><button id="reset">Reset effects</button><button id="del">Remove drawing</button></div>
+</div>
+</main>
+<script>
+{
+const $=i=>document.getElementById(i),W=1360,H=920;
+const fog=(f,o,s,k,b)=>'url("data:image/svg+xml,'+encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='600' height='600'><filter id='f' x='0' y='0' width='100%' height='100%'><feTurbulence type='fractalNoise' baseFrequency='${f}' numOctaves='${o}' seed='${s}' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.66  0 0 0 0 0.62  0 0 0 0 0.81  ${k} 0 0 0 ${b}'/></filter><rect width='100%' height='100%' filter='url(#f)'/></svg>`).replace(/'/g,'%27')+'")';
+const base=fog(.005,3,3,1.6,-.1);
+const mask=(el,v)=>{for(const p of ['webkitMask','mask']){el.style[p+'Image']=v;el.style[p+'Size']='600px 600px'}
+ el.style.webkitMaskComposite='source-in';el.style.maskComposite='intersect'};
+mask($('amb'),base);mask($('halo'),base);
+const T={Fire:['#e8622a','#ffc07a'],Earth:['#6fa32e','#cfe88a'],Air:['#7fb9dc','#e2f5ff'],Water:['#2f6fe0','#9cc8ff'],'Own colours':null};
+const rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+const lum=(r,g,b)=>(.3*r+.59*g+.11*b)/255;
+const FX=['reveal','warpA','blur','glow','tear'];
+let items=[],cur=null,n=0;
+const mk=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c};
+
+// Source pixels, and whether the drawing sits on an opaque sheet
+function analyse(src){
+ const c=src.getContext('2d',{willReadFrequently:true}),w=src.width,h=src.height,d=c.getImageData(0,0,w,h).data;
+ const edge=[];let solid=0;
+ const add=(x,y)=>{const i=(y*w+x)*4;edge.push([d[i],d[i+1],d[i+2]]);if(d[i+3]>240)solid++};
+ for(let x=0;x<w;x+=4){add(x,0);add(x,h-1)}
+ for(let y=0;y<h;y+=4){add(0,y);add(w-1,y)}
+ const bg=[0,1,2].map(k=>edge.map(e=>e[k]).sort((a,b)=>a-b)[edge.length>>1]);
+ return{bg,opaque:solid/edge.length>.9};
+}
+// Cut out the background, tint, and trim to the drawn area
+function process(it){
+ const w=it.src.width,h=it.src.height,im=it.src.getContext('2d').getImageData(0,0,w,h),d=im.data,bg=it.bg,t=T[it.tint];
+ const light=lum(...bg)>.5;
+ if(it.cut){
+  const dist=new Float32Array(w*h);const hist=new Uint32Array(443);
+  for(let i=0,p=0;i<d.length;i+=4,p++){const v=Math.hypot(d[i]-bg[0],d[i+1]-bg[1],d[i+2]-bg[2])*d[i+3]/255;dist[p]=v;hist[v|0]++}
+  let acc=0,top=442;while(top>60&&(acc+=hist[top])<w*h*.002)top--;
+  for(let i=0,p=0;i<d.length;i+=4,p++){const v=dist[p]/top;d[i+3]=255*Math.max(0,Math.min(1,t?(v-.12)/.8:(v-.1)/.2))}
+ }
+ if(t){
+  const a=rgb(t[0]),b=rgb(t[1]),hist=new Uint32Array(256);let tot=0;
+  for(let i=0;i<d.length;i+=4)if(d[i+3]>128){hist[lum(d[i],d[i+1],d[i+2])*255|0]++;tot++}
+  const pc=f=>{let s=0,k=0;while(k<255&&(s+=hist[k])<=tot*f)k++;return k/255};
+  const lo=pc(.02),hi=pc(.99),flat=hi-lo<.15||(it.cut&&light);
+  for(let i=0;i<d.length;i+=4){if(!d[i+3])continue;
+   const m=flat?0:Math.max(0,Math.min(1,(lum(d[i],d[i+1],d[i+2])-lo)/(hi-lo)));
+   if(!flat)d[i+3]*=.5+.5*m;
+   for(let k=0;k<3;k++)d[i+k]=a[k]+(b[k]-a[k])*m*m}
+ }
+ let x0=w,y0=h,x1=-1,y1=-1;
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(d[(y*w+x)*4+3]>40){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}
+ it.empty=x1<0;
+ if(it.empty){x0=y0=0;x1=w-1;y1=h-1}
+ const o=mk(w,h);o.getContext('2d').putImageData(im,0,0);
+ const cw=x1-x0+1,ch=y1-y0+1,out=mk(cw,ch),g=out.getContext('2d');
+ if(it.mir){const half=Math.ceil(cw/2);g.drawImage(o,x0,y0,half,ch,0,0,half,ch);g.translate(cw,0);g.scale(-1,1);g.drawImage(o,x0,y0,half,ch,0,0,half,ch)}
+ else g.drawImage(o,x0,y0,cw,ch,0,0,cw,ch);
+ it.out=out;
+}
+function fit(c,o,s){const k=Math.min(c.width/o.width,c.height/o.height)*s,w=o.width*k,h=o.height*k;
+ c.getContext('2d').drawImage(o,(c.width-w)/2,(c.height-h)/2,w,h)}
+function place(){
+ if(!cur){$('pic').removeAttribute('href');return}
+ const c=mk(W,H);fit(c,cur.out,cur.size/100);$('pic').setAttribute('href',c.toDataURL());
+}
+function effects(){
+ const v=Object.fromEntries(FX.map(k=>[k,+$(k).value])),r=v.reveal/100,k=v.tear/100;
+ document.querySelectorAll('.s').forEach(l=>l.querySelector('output').textContent=l.querySelector('input').value);
+ $('disp').setAttribute('scale',v.warpA+(1-r)*55);
+ $('b1').setAttribute('stdDeviation',v.blur+(1-r)*12);
+ $('glowA').setAttribute('slope',v.glow/100);
+ $('art').style.opacity=r*(.3+.7*r);
+ const on=$('haze').checked;
+ if(on)$('art').setAttribute('filter','url(#warp)');else $('art').removeAttribute('filter');
+ // low tearing is an almost solid mask, high tearing cuts deep holes
+ mask($('lord'),on?base+','+fog(.013,4,11,(.5+4.5*k).toFixed(2),(.75-2.83*k).toFixed(2)):'none');
+}
+function show(){
+ const has=!!cur;
+ for(const i of ['cut','mir','size','del'])$(i).disabled=!has;
+ if(has){$('cut').checked=cur.cut;$('mir').checked=cur.mir;$('size').value=cur.size;
+  const t=T[cur.tint];document.documentElement.style.setProperty('--c1',t?t[0]:'#8f83c9')}
+ [...$('tints').children].forEach(b=>{b.disabled=!has;b.setAttribute('aria-pressed',has&&b.textContent===cur.tint)});
+ $('list').replaceChildren(...items.map(it=>{const b=document.createElement('button'),c=mk(176,120),s=document.createElement('span');
+  fit(c,it.out,.9);s.textContent=it.name;b.title=it.name;b.append(c,s);b.setAttribute('aria-pressed',it===cur);b.onclick=()=>{cur=it;note();show()};return b}));
+ place();effects();
+}
+function note(t){$('msg').textContent=t||(!cur?'Upload a drawing, or drop one on the page.':cur.empty?'Nothing visible is left in this drawing. Try switching Remove background.':'')}
+function redo(){if(cur){process(cur);note();show()}}
+function guess(name){return Object.keys(T).find(k=>T[k]&&name.toLowerCase().includes(k.toLowerCase()))}
+async function load(file){
+ const url=URL.createObjectURL(file);
+ try{
+  const im=new Image();await new Promise((ok,no)=>{im.onload=ok;im.onerror=no;im.src=url});
+  let w=im.naturalWidth||1000,h=im.naturalHeight||1000;
+  const svg=/svg/.test(file.type)||/\.svg$/i.test(file.name),k=svg?1000/Math.max(w,h):Math.min(1,1000/Math.max(w,h));
+  w=Math.max(1,Math.round(w*k));h=Math.max(1,Math.round(h*k));
+  const src=mk(w,h);src.getContext('2d',{willReadFrequently:true}).drawImage(im,0,0,w,h);
+  const name=file.name.replace(/\.[^.]+$/,'')||'Drawing '+(++n),a=analyse(src),old=items.find(i=>i.name===name&&!i.sample);
+  // the same file name again is a new version: keep its colour and size
+  const it=old||{name,tint:guess(name)||(cur&&!cur.sample?cur.tint:'Fire'),mir:false,size:90};
+  Object.assign(it,{src,bg:a.bg,cut:a.opaque});process(it);
+  if(!old)items.push(it);
+  return it;
+ }finally{URL.revokeObjectURL(url)}
+}
+async function take(files){
+ const bad=[];let last;
+ for(const f of files){try{last=await load(f)}catch(e){bad.push(f.name)}}
+ if(last){items=items.filter(i=>!i.sample);cur=last}
+ note(bad.length?`Couldn't open ${bad.join(', ')}. Use PNG, JPG, WebP or SVG.`:'');show();
+}
+$('file').onchange=async e=>{const f=[...e.target.files];e.target.value='';if(f.length)await take(f)};
+addEventListener('dragover',e=>{e.preventDefault();$('scene').classList.add('drop')});
+addEventListener('dragleave',e=>{if(!e.relatedTarget)$('scene').classList.remove('drop')});
+addEventListener('drop',e=>{e.preventDefault();$('scene').classList.remove('drop');const f=[...e.dataTransfer.files];if(f.length)take(f)});
+addEventListener('paste',e=>{const f=[...e.clipboardData.files].map(x=>new File([x],'Pasted '+(++n)+'.png',{type:x.type}));if(f.length)take(f)});
+for(const k in T){const b=document.createElement('button');b.textContent=k;b.onclick=()=>{cur.tint=k;redo()};$('tints').append(b)}
+$('cut').onchange=e=>{cur.cut=e.target.checked;redo()};
+$('mir').onchange=e=>{cur.mir=e.target.checked;redo()};
+$('size').oninput=e=>{cur.size=+e.target.value;place();effects()};
+$('haze').onchange=effects;FX.forEach(k=>$(k).oninput=effects);
+$('reset').onclick=()=>{FX.forEach(k=>$(k).value=$(k).defaultValue);effects()};
+$('del').onclick=()=>{const i=items.indexOf(cur);items.splice(i,1);cur=items[Math.min(i,items.length-1)]||null;note();show()};
+// sample drawing so the page opens working
+const s=mk(680,460),g=s.getContext('2d');
+g.fillStyle='#777';g.fill(new Path2D('M340 75C385 150 435 185 425 255C420 330 480 370 510 435H170C200 370 260 330 255 255C245 185 295 150 340 75Z'));
+g.lineCap='round';g.strokeStyle='#aaa';g.lineWidth=15;
+for(const f of [1,-1]){g.save();if(f<0){g.translate(680,0);g.scale(-1,1)}
+ g.stroke(new Path2D('M290 150C230 140 225 70 175 65C140 62 135 100 160 104'));g.stroke(new Path2D('M240 270C190 235 180 330 130 295C95 270 85 330 50 310'));
+ g.fillStyle='#fff';g.fill(new Path2D('M282 206Q305 190 324 218Q300 222 282 206Z'));g.restore()}
+g.fillStyle='#fff';g.fill(new Path2D('M340 285C352 312 368 322 368 340A28 28 0 0 1 312 340C312 322 328 312 340 285Z'));
+cur={name:'Sample',sample:true,src:s,bg:[0,0,0],cut:false,mir:false,size:90,tint:'Water'};process(cur);items=[cur];show();
+}
+</script></body></html>

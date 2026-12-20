@@ -7,7 +7,7 @@ const remnants_columns_element = document.getElementById("remnants_columns");
 const REMNANT_ROW_COSTS = [1, 5, 10, 20];
 const LEARN_1_EXP_PERCENT_PER_CATACLYSM = 10;
 const LEARN_2_QUINTESSENCE_PERCENT_PER_CATACLYSM = 5;
-// get_current (optional) replaces the price once bought
+// get_current (optional) replaces the price once bought; get_description: in place of description, for one that changes
 const REMNANT_SHOP = {
     expedite: {title: "EXPEDITE", items: [
         {id: "expedite_1", description: "Keep bought Upgrades on Compress", cost: REMNANT_ROW_COSTS[0]},
@@ -18,7 +18,8 @@ const REMNANT_SHOP = {
     automate: {title: "AUTOMATE", items: [
         {id: "automate_1", description: "Auto-buy toggles for Power and tick speed upgrades", cost: REMNANT_ROW_COSTS[0]},
         {id: "automate_2", description: "Auto-buy toggles for Crystals and Upgrades", cost: REMNANT_ROW_COSTS[1]},
-        {id: "automate_3", description: `${is_touch_device ? "Tap AUTO next to a rune Active" : "Right-click a rune Active"} to auto-activate it (at most one)`, cost: REMNANT_ROW_COSTS[2],
+        {id: "automate_3", get_description: () => `${is_touch_device ? "Tap AUTO next to a rune Active" : "Right-click a rune Active"} to auto-activate it ` +
+            `(at most ${get_max_auto_actives() === 1 ? "one" : format_number(get_max_auto_actives())})`, cost: REMNANT_ROW_COSTS[2],
             get_current: get_auto_active_text},
         {id: "automate_4", description: "Toggle to auto-Unleash", cost: REMNANT_ROW_COSTS[3]},
     ]},
@@ -31,27 +32,34 @@ const REMNANT_SHOP = {
         {id: "expand_4", description: "Auto-buy toggle for Infusions", cost: REMNANT_ROW_COSTS[3]},
     ]},
 };
-const REMNANT_ITEMS = Object.fromEntries(Object.values(REMNANT_SHOP).flatMap(column => column.items).map(item => [item.id, item]));
+// the last one: its own wide card below the columns
+const REMNANT_CAPSTONE = {id: "auto_cataclysm", description: "Unlock auto-CATACLYSM", cost: 100};
+const REMNANT_ITEMS = Object.fromEntries([...Object.values(REMNANT_SHOP).flatMap(column => column.items), REMNANT_CAPSTONE].map(item => [item.id, item]));
 
 function has_remnant_upgrade(id) {
     return player.remnant_upgrades.includes(id);
 }
 
 function get_learn_1_exp_multiplier() {
-    return has_remnant_upgrade("expand_1") ? 1 + LEARN_1_EXP_PERCENT_PER_CATACLYSM / 100 * player.cataclysms : 1;
+    return has_remnant_upgrade("expand_1") ? 1 + LEARN_1_EXP_PERCENT_PER_CATACLYSM / 100 * get_effective_cataclysms() : 1;
 }
 
 function get_learn_2_quintessence_multiplier() {
-    return has_remnant_upgrade("expand_2") ? 1 + LEARN_2_QUINTESSENCE_PERCENT_PER_CATACLYSM / 100 * player.cataclysms : 1;
+    return has_remnant_upgrade("expand_2") ? 1 + LEARN_2_QUINTESSENCE_PERCENT_PER_CATACLYSM / 100 * get_effective_cataclysms() : 1;
 }
 
 function get_auto_active_text() {
-    const effect = player.auto_active === null ? null : get_rune_effect_by_id(player.auto_active);
-    if (!effect) {
+    const effects = get_auto_active_ids().map(get_rune_effect_by_id).filter(Boolean);
+    const max = get_max_auto_actives();
+    if (max > 1) {
+        return `Currently: auto-activating ${effects.length}/${max}`;
+    }
+    if (effects.length === 0) {
         return "Currently: not selected";
     }
-    const rune = effect.rune_name[0].toUpperCase() + effect.rune_name.slice(1);
-    return `Currently: ${rune}[${effect.unlock_level}]`;
+    const [effect] = effects;
+    const group = get_auto_active_group(effect.id);
+    return `Currently: ${capitalize(effect.rune_name)}[${effect.unlock_level}]${group ? ` (Group ${group})` : ""}`;
 }
 
 // any row, in any order: only the price gates it
@@ -69,24 +77,31 @@ function buy_remnant_upgrade(id) {
 
 const remnant_cards = {};
 const remnant_card_parts = {};
+
+function create_remnant_card(item, parent) {
+    const card = document.createElement("div");
+    card.className = "upgrade remnant_upgrade";
+    card.innerHTML =
+        `<p class="upgrade_description">${item.description ?? ""}</p>` +
+        `<div class="upgrade_cost"><p>${realm_remnant_amount(format_number(item.cost))}</p></div>` +
+        `<p class="upgrade_effect"></p>`;
+    card.onclick = () => buy_remnant_upgrade(item.id);
+    parent.appendChild(card);
+    remnant_cards[item.id] = card;
+    remnant_card_parts[item.id] = {effect_element: card.querySelector(".upgrade_effect"), description_element: card.querySelector(".upgrade_description")};
+    return card;
+}
+
 for (const column of Object.values(REMNANT_SHOP)) {
     const column_element = document.createElement("div");
     column_element.className = "remnants_column";
     column_element.innerHTML = `<p class="remnants_column_title">${column.title}</p>`;
     for (const item of column.items) {
-        const card = document.createElement("div");
-        card.className = "upgrade remnant_upgrade";
-        card.innerHTML =
-            `<p class="upgrade_description">${item.description}</p>` +
-            `<div class="upgrade_cost"><p>${format_number(item.cost)} ${realm_remnant_icon()}</p></div>` +
-            `<p class="upgrade_effect"></p>`;
-        card.onclick = () => buy_remnant_upgrade(item.id);
-        column_element.appendChild(card);
-        remnant_cards[item.id] = card;
-        remnant_card_parts[item.id] = {effect_element: card.querySelector(".upgrade_effect")};
+        create_remnant_card(item, column_element);
     }
     remnants_columns_element.appendChild(column_element);
 }
+create_remnant_card(REMNANT_CAPSTONE, document.getElementById("remnants_container")).classList.add("remnant_capstone");
 
 let is_remnants_tab_shown = player.cataclysms > 0;
 if (!is_remnants_tab_shown) {
@@ -183,13 +198,13 @@ function auto_buy_speed_upgrades() {
     }
 }
 
-// once a game second, not every tick: offline replay runs millions of ticks
+// during offline replay only once a game second, not every tick: it runs millions of ticks
 const AUTO_BUY_UPGRADES_INTERVAL_MS = 1000;
 let last_auto_buy_upgrades_at = 0;
 
 function auto_buy_upgrades() {
     const now = now_ms();
-    if (Math.abs(now - last_auto_buy_upgrades_at) < AUTO_BUY_UPGRADES_INTERVAL_MS) {
+    if (is_catching_up && Math.abs(now - last_auto_buy_upgrades_at) < AUTO_BUY_UPGRADES_INTERVAL_MS) {
         return;
     }
     last_auto_buy_upgrades_at = now;
@@ -216,7 +231,10 @@ function auto_buy_infusions() {
     }
 }
 
-// rarer buys first: Power auto-buy would otherwise spend every bit of Energy
+const AUTO_BUY_SETTLE_ROUNDS = 4;
+
+// rarer buys first: Power auto-buy would otherwise spend every bit of Energy. Upgrades come first of all, as soon as
+// they're affordable; nothing waits for one that isn't yet
 function remnants_tick() {
     if (is_auto_buying("upgrades")) {
         auto_buy_upgrades();
@@ -225,13 +243,19 @@ function remnants_tick() {
         auto_buy_infusions();
     }
     auto_buy_speed_upgrades();
-    if (is_auto_buying("crystals")) {
-        while (player.energy.gte(get_current_ctystal_cost())) {
-            buy_a_crystal();
+    // Power lowers the crystal price (Actuation): repeat until neither buys, or each tick ends with crystals newly affordable
+    for (let round = 0; round < AUTO_BUY_SETTLE_ROUNDS; round++) {
+        const crystals_before = player.crystals_bought;
+        const power_before = player.increments_bought;
+        if (is_auto_buying("crystals")) {
+            buy_max_crystals();
         }
-    }
-    if (is_auto_buying("power")) {
-        buy_max_power_upgrades();
+        if (is_auto_buying("power")) {
+            buy_max_power_upgrades();
+        }
+        if (player.crystals_bought === crystals_before && player.increments_bought === power_before) {
+            break;
+        }
     }
 }
 
@@ -248,7 +272,7 @@ function remnants_render() {
     }
     const available = available_auto_buy_toggles();
     all_auto_buy_toggle.checkbox.checked = available.length > 0 && available.every(([key]) => player.auto_buy[key]);
-    const is_open = sub_tabs_manager.current_tab === "remnants_button";
+    const is_open = main_tabs_manager.current_tab === "remnants_button";
     const affordable = Object.keys(REMNANT_ITEMS).filter(can_buy_remnant_upgrade);
     player.seen_affordable_remnants = is_open ? affordable : player.seen_affordable_remnants.filter(id => affordable.includes(id));
     const has_new_affordable = affordable.some(id => !player.seen_affordable_remnants.includes(id));
@@ -256,11 +280,14 @@ function remnants_render() {
     if (!is_open) {
         return;
     }
-    set_html_if_changed(remnants_balance_element, `${format_number(player.realm_remnants)} ${realm_remnant_icon()}`);
+    set_html_if_changed(remnants_balance_element, realm_remnant_amount(format_number(player.realm_remnants)));
     for (const [id, card] of Object.entries(remnant_cards)) {
         const parts = remnant_card_parts[id];
         const is_bought = has_remnant_upgrade(id);
-        const get_current = REMNANT_ITEMS[id].get_current;
+        const {get_current, get_description} = REMNANT_ITEMS[id];
+        if (get_description) {
+            set_text(parts.description_element, get_description());
+        }
         set_text(parts.effect_element, is_bought && get_current ? get_current() : "");
         card.classList.toggle("upgrade_bought", is_bought);
         card.classList.toggle("object_clickable", !is_bought && can_buy_remnant_upgrade(id));

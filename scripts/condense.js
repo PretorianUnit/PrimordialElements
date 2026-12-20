@@ -24,7 +24,7 @@ let condense_hold_started_at = null;
 document.getElementById("rune_held_scaling").innerHTML = `[${EXP_PER_SHARD} × ${shard_icon()}]`;
 
 const FORGE_SHARDS_PER_ORDER = 3;
-const get_shard_formula_multiplier = () => is_node_researched("merge_1") ? FORGE_SHARDS_PER_ORDER : CONDENSE_SHARDS_PER_ORDER;
+const get_shard_formula_multiplier = () => is_node_active("merge_1") ? FORGE_SHARDS_PER_ORDER : CONDENSE_SHARDS_PER_ORDER;
 
 function get_condense_shards(energy) {
     return Decimal.lt(energy, CONDENSE_MIN_ENERGY) ? 0 : 1 + Math.floor((Decimal.log10(energy) - CONDENSE_MIN_LOG10) * get_shard_formula_multiplier());
@@ -54,10 +54,12 @@ function condense() {
     const old_speed = all_runes.fire.get_fill_increment();
     const is_first_compress = player.empty_shards === 0;
     player.empty_shards = get_condense_shards(get_condense_energy());
+    player.shard_creep = 0;
     if (is_first_compress) {
         player.all_time_best.first_compress_shards = Math.max(player.all_time_best.first_compress_shards, player.empty_shards);
     }
     player.condenses += 1;
+    player.has_compressed_this_cataclysm = true;
     unlock_runic_upgrades();
     play_condense_animation(old_speed);
     reset_condense_layer(has_remnant_upgrade("expedite_1"), has_remnant_upgrade("expedite_4"));
@@ -84,7 +86,7 @@ function reset_condense_layer(keep_upgrades = false, is_energy_only = false) {
     player.air_rush_uses = 0;
     are_crystals_generating = false;
     crystal_cooldown = new Date(now_ms());
-    crystals_active_untill = new Date(now_ms());
+    crystals_active_untill = now_ms();
     crystal_growth_timer = null;
     crystal_streak_s = 0;
 

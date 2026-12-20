@@ -39,6 +39,12 @@ const energy_produced_requirement = amount => ({
     get_progress_html: () => `Currently: ${format_number(player.energy_earned_this_cataclysm.floor())}`,
 });
 
+// a Knowledge node by its (row, place) index, as its box shows it
+const knowledge_requirement = (row, place) => ({
+    get_html: () => `Unlock Knowledge (${row}, ${place})`,
+    is_met: () => is_node_researched(research_layers[row][place].id),
+});
+
 const goals = {
     "go001": new Goal("Something in Barren Wasteldand", "Energy", 2000, unlock_crystals, "Unlock Crystals"),
     "go002": new Goal("Order of Expansion", "Crystals", 10, unlock_upgrades, "Unlock Upgrades"),
@@ -54,13 +60,20 @@ const goals = {
         get_html: () => ALIGNMENTS.map(name => `1 ${elemental_shard_icon(name)}`).join(" "),
         is_met: () => ALIGNMENTS.every(name => player.elemental_shards[name] >= 1),
     }),
+    "go006": new Goal("Demigods from the Void","Realm Remnants", 1000, unlock_lords, "Unlock Elemental Lords", null, null, {
+        get_html: () => `${realm_remnant_amount(1000)} gained in total`,
+        is_met: () => player.total_realm_remnants >= 1000,
+        get_progress_html: () => `Currently: ${format_number(player.total_realm_remnants)}`,
+    }),
+    // name, reward and unlock TBD
+    "go007": new Goal("TBD", "Knowledge", 1, () => {}, "TBD", null, null, knowledge_requirement(7, 0)),
 }
 
 function get_goal_requirement_html(goal_data, variable_html = goal_data.variable) {
     return goal_data.requirement ? goal_data.requirement.get_html() : `${format_number(goal_data.value)} ${variable_html}`;
 }
 
-const NO_GOALS_LEFT_TEXT = "Await further " + cryptic_string("directives");
+const NO_GOALS_LEFT_TEXT = "That is it for the current update";
 
 function set_current_goal_text() {
     let new_name;
@@ -96,6 +109,7 @@ function decrypt_goal(goal_id) {
     const goal_description_object = document.getElementById(goal_id + "_description");
     const goal_data = goals[goal_id];
 
+    document.getElementById(goal_id).classList.add("is_completed");
     show_decrypted(goal_text_object, goal_data.cryptic_name, goal_data.name);
     show_decrypted(goal_description_object, goal_data.cryptic_description, goal_data.description);
 
@@ -184,7 +198,7 @@ function fill_goals_grid() {
         const is_variable_hidden = goal_data.hide_variable_until_goal && !player.decrypted_goals.includes(goal_data.hide_variable_until_goal);
         const goal_variable = is_variable_hidden ? goal_data.cryptic_variable : goal_data.variable;
         html += (
-            `<div class="goal" id="${goal_id}">` +
+            `<div class="goal${is_decrypted ? " is_completed" : ""}" id="${goal_id}">` +
             `<p class="goal_text" id="${goal_id}_text">${cipher_html(goal_name)}</p>` +
             `<p>${get_goal_requirement_html(goal_data, `<span id="${goal_id}_variable">${cipher_html(goal_variable)}</span>`)}</p>` +
             `<p id="${goal_id}_description">${cipher_html(goal_description)}</p>` +

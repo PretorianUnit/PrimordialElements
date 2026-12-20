@@ -3,3 +3,4 @@ dev_scripts/
 dojoby.txt
 .DS_Store
 *.zip
+.claude

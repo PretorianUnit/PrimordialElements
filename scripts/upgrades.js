@@ -28,12 +28,14 @@ class Upgrade {
 
 // Stability: ×2 on all three first-row upgrades (Lattice: cap and grow speed)
 const STABILITY_MULTIPLIER = 2;
-const get_stability_multiplier = () => is_node_researched("earth_1") ? STABILITY_MULTIPLIER : 1;
+const get_stability_multiplier = () => is_node_active("earth_1") ? STABILITY_MULTIPLIER : 1;
 
 const REVERB_PER_CRYSTAL = 0.1;
 const get_reverb_per_crystal = () => (REVERB_PER_CRYSTAL + get_tribute_3_reverb_per_crystal()) * get_stability_multiplier();
 const ACTUATION_PERCENT_PER_POWER_UPGRADE = 5;
 const get_actuation_percent = () => ACTUATION_PERCENT_PER_POWER_UPGRADE * get_stability_multiplier();
+// the discount as steps down the ×√2 price ladder: the same as ×(1 - percent)^upgrades, without a Decimal that outgrows any display
+const get_actuation_steps = () => get_power_upgrade_count() * Math.log(1 / (1 - get_actuation_percent() / 100)) / Math.log(crystal_cost_increment);
 
 const base_upgrades = {
     "up001": new Upgrade(
@@ -88,22 +90,25 @@ const runic_upgrades = {
 }
 
 // Tribute 4 upgrades: shown only while that reward holds (sync_tribute_upgrades)
-const TAILWIND_EXP_PERCENT_PER_SQRT_TICK = 2;
-const THUNDER_STORE_PERCENT_PER_LEVEL = 1;
-const get_thunder_store_share = () => THUNDER_STORE_PERCENT_PER_LEVEL / 100 * rune_level("air");
+const TAILWIND_TICKS_DIVISOR = 100;
+const IONIZATION_PERCENT_PER_LEVEL = 0.05;
+// crystal_streak_s resets on a real recharge, not an air 5 skip
+const get_ionization_percent = () => has_upgrade("air_up002") && are_crystals_generating
+    ? IONIZATION_PERCENT_PER_LEVEL * rune_level("air") * Math.cbrt(crystal_streak_s) : 0;
 const air_tribute_upgrades = {
     "air_up001": new Upgrade(
         "Tailwind",
-        `+[${TAILWIND_EXP_PERCENT_PER_SQRT_TICK}% × √current ticks/sec] rune exp`,
+        "Rune exp multiplied by current ticks/sec",
         [new ResourceRequirement("Energy", 1e8)],
-        "air"
+        "air",
+        `×(1 + log10(1 + ticks/sec / ${format_number(TAILWIND_TICKS_DIVISOR)}))`
     ),
     "air_up002": new Upgrade(
         "Ionization",
-        () => `Crystals store <em>bonus</em> ${format_number(THUNDER_STORE_PERCENT_PER_LEVEL * rune_level("air"))}% of all Energy generated.<br>Release it when they run out`,
+        "Essence unleashed grows while crystals stay active, resets on recharge",
         [new ResourceRequirement("Energy", 1e9)],
         "air",
-        `${THUNDER_STORE_PERCENT_PER_LEVEL}% × ${rune_icon("air")} level`
+        `+(${IONIZATION_PERCENT_PER_LEVEL} × ${rune_icon("air")} × ∛seconds)%`
     ),
     "air_up003": new Upgrade(
         "Alteration",
@@ -151,7 +156,8 @@ const LATTICE_BOUGHT_PER_CRYSTAL = 5;
 const GEOLOGICAL_ACTIVITY_PERCENT_PER_LEVEL = 5;
 const get_geological_activity_multiplier = () => has_upgrade("earth_up002") ? 1 + GEOLOGICAL_ACTIVITY_PERCENT_PER_LEVEL / 100 * rune_level("earth") : 1;
 // always on, not only while crystals run: switching off would shrink Expand's max Core
-const STABILISATION_PERCENT_PER_ORDER = 4; // log: it already compounds through infusion levels
+const STABILISATION_LEVELS_PER_ORDER = 1;
+const STABILISATION_LEVEL_PERCENT_PER_ORDER = 1;
 const earth_tribute_upgrades = {
     "earth_up001": new Upgrade(
         "Stone Carving",
@@ -167,8 +173,9 @@ const earth_tribute_upgrades = {
         `+${GEOLOGICAL_ACTIVITY_PERCENT_PER_LEVEL}% × ${rune_icon("earth")}`
     ),
     "earth_up003": new Upgrade(
-        "Stabilisation",
-        `+[${STABILISATION_PERCENT_PER_ORDER}% × log10(crystals)] to ALL infusions base bonuses`,
+        "In Fusion",
+        `+[${STABILISATION_LEVELS_PER_ORDER} × log10(crystals)] levels to ALL infusions<br>` +
+            `+[${STABILISATION_LEVEL_PERCENT_PER_ORDER}% × log10(crystals)] ALL infusion levels`,
         [new ResourceRequirement("Energy", 1e10)],
         "earth"
     ),
@@ -211,21 +218,25 @@ const TRIBUTE_4_UPGRADES = {
     fire: fire_tribute_upgrades,
 };
 
+// an element's upgrade ("air_up003") is off in another Lord's realm
 function has_upgrade(upgrade_id) {
-    return player.bought_upgrades.includes(upgrade_id);
+    const element = upgrade_id.match(/^(fire|earth|air|water)_/)?.[1];
+    return player.bought_upgrades.includes(upgrade_id) && (!element || is_element_allowed(element));
 }
 
 const get_runic_expansion_multiplier = () => has_upgrade("water_up001") ? 1 + Math.log10(1 + get_core_capacity() / RUNIC_EXPANSION_CAPACITY_DIVISOR) : 1;
 const get_reservation_base_capacity = () => has_upgrade("water_up003") ? RESERVATION_BASE_CAPACITY_PER_INFUSION * get_total_infusion_levels() : 0;
 const get_total_rune_levels = () => ["fire", "earth", "air", "water"].reduce((total, name) => total + rune_level(name), 0);
-const get_tailwind_exp_percent = () => has_upgrade("air_up001") ? TAILWIND_EXP_PERCENT_PER_SQRT_TICK * Math.sqrt(generator_speed) : 0;
-const get_tailwind_exp_multiplier = () => 1 + get_tailwind_exp_percent() / 100;
+const get_tailwind_exp_multiplier = () => has_upgrade("air_up001") ? 1 + Math.log10(1 + generator_speed / TAILWIND_TICKS_DIVISOR) : 1;
 const get_stone_carving_multiplier =() => has_upgrade("earth_up001") ? 1 + STONE_CARVING_EXP_PERCENT_PER_LEVEL / 100 * get_total_rune_levels() : 1;
 const get_lattice_per_5_bought = () => get_stability_multiplier() * get_geological_activity_multiplier();
 const get_lattice_cap = () => Math.floor(player.crystals_bought * get_lattice_per_5_bought() / LATTICE_BOUGHT_PER_CRYSTAL);
-const get_stabilisation_multiplier = () => has_upgrade("earth_up003") ? 1 + STABILISATION_PERCENT_PER_ORDER / 100
-    * Math.log10(1 + get_total_crystals()) : 1;
-const get_total_infusion_levels = () => Object.values(player.infusion_levels).reduce((total, level) => total + level, 0);
+const get_stabilisation_levels = () => has_upgrade("earth_up003") ? STABILISATION_LEVELS_PER_ORDER * Math.log10(1 + get_total_crystals()) : 0;
+const get_stabilisation_level_multiplier = () => has_upgrade("earth_up003")
+    ? 1 + STABILISATION_LEVEL_PERCENT_PER_ORDER / 100 * Math.log10(1 + get_total_crystals()) : 1;
+// with the Offerings' fractional bonus levels
+const get_total_infusion_levels = () => Object.entries(player.infusion_levels)
+    .reduce((total, [id, level]) => total + level + get_bonus_infusion_levels(id), 0);
 const get_smelting_percent = () => SMELTING_PERCENT_PER_ORDER * Math.log(1 + player.total_rune_activations) / Math.log(SMELTING_LOG_BASE)
     * Math.cbrt(1 + player.cataclysm_rune_activations / SMELTING_CATACLYSM_ACTIVATIONS_DIVISOR);
 const get_smelting_multiplier = () => has_upgrade("fire_up001")
@@ -268,27 +279,6 @@ function sync_tribute_upgrades() {
     }
 }
 
-// Ionization: stored per tick, so a short buff only adds its real share instead of being snapshotted for the whole payout
-let thunder_charge = new Decimal(0);
-
-on_generator_ticks(ticks => {
-    if (are_crystals_generating && has_upgrade("air_up002")) {
-        thunder_charge = thunder_charge.add(get_generation_value().mul(ticks * get_thunder_store_share()));
-    }
-});
-
-function reset_thunder_charge() {
-    thunder_charge = new Decimal(0);
-}
-
-function thunder_on_crystals_end() {
-    if (!has_upgrade("air_up002")) {
-        return;
-    }
-    gain_energy(thunder_charge);
-    reset_thunder_charge();
-}
-
 function get_current_upgrade_effect(upgrade_id) {
     switch (upgrade_id) {
         case "up001":
@@ -296,7 +286,7 @@ function get_current_upgrade_effect(upgrade_id) {
         case "up002":
             return player.extra_crystals;
         case "up003":
-            return Decimal.pow(1 - get_actuation_percent() / 100, get_power_upgrade_count()); // a Decimal: a Number hits 0 past ~7000 upgrades
+            return get_actuation_steps();
         case "up004":
             return get_attunement_percent();
         case "up005":
@@ -336,7 +326,7 @@ function format_upgrade_effect(upgrade_id) {
             return "Currently +" + format_number(effect) + (remaining_ms === null ? "" : ` [next: ${Math.ceil(remaining_ms / 1000)}s]`);
         }
         case "up003":
-            return "Currently /" + format_number(effect.recip(), 2); // divisor, not ×0.95^n: that reads ×0 after enough Power upgrades
+            return `Currently: ${format_number(effect)} extra bought`;
         case "up004":
             return "Currently +" + format_number(effect, 2) + "%";
         case "up006":
@@ -346,9 +336,9 @@ function format_upgrade_effect(upgrade_id) {
             return target ? `Currently studying ${rune_icon(target)} ${target} (+${format_number(get_rune_exp_value(effect, target), 2)} exp/sec)` : `Currently: ${is_touch_device ? "tap a rune's STUDY button" : "right-click a rune"}`;
         }
         case "air_up001":
-            return `Currently +${format_number(get_tailwind_exp_percent())}% rune exp`;
+            return `Currently ×${format_number(get_tailwind_exp_multiplier(), 2)} rune exp`;
         case "air_up002":
-            return `Currently: stored ${format_number(thunder_charge)} Energy`;
+            return `Currently +${format_number(get_ionization_percent())}% unleashed`;
         case "air_up003":
             return `Currently +${format_number(get_alteration_free_max_speed_upgrades())} free max ticks/sec upgrades`;
         case "water_up001":
@@ -369,27 +359,56 @@ function format_upgrade_effect(upgrade_id) {
         case "fire_up003":
             return `Currently +${format_number(IGNITION_PERCENT_PER_INFUSION * get_total_infusion_levels())}% Core Essence gain`;
         case "earth_up003":
-            return `Currently +${format_number((get_stabilisation_multiplier() - 1) * 100, 1)}%`;
+            return `Currently +${format_number(get_stabilisation_levels(), 1)} levels, +${format_number((get_stabilisation_level_multiplier() - 1) * 100, 1)}% levels`;
     }
     return "Currently " + format_number(effect, 3);
 }
 
+// bought: its effect; unbought: its cost
+function get_upgrade_status_html(upgrade_id) {
+    if (player.bought_upgrades.includes(upgrade_id)) {
+        return `<p class="upgrade_effect">${format_upgrade_effect(upgrade_id)}</p>`;
+    }
+    const requirements = currently_unlockable_upgrades[upgrade_id].resource_requirements
+        .map(resource_requirement => `<p>${format_number(resource_requirement.value)} ${resource_requirement.name}</p>`);
+    return `<div class="upgrade_cost">${requirements.join("")}</div>`;
+}
+
+// the same cards as before (a buy, a Cataclysm's reset): patched in place, so their state changes fade (style.css)
 function draw_upgrades() {
-    let upgrades_grid_object = document.getElementById("upgrades_grid");
+    const upgrades_grid_object = document.getElementById("upgrades_grid");
+    const upgrade_ids = Object.keys(currently_unlockable_upgrades);
+    const card_ids = [...upgrades_grid_object.children].map(card => card.id);
+    if (card_ids.length === upgrade_ids.length && card_ids.every((id, index) => id === upgrade_ids[index])) {
+        upgrade_ids.forEach(patch_upgrade_card);
+    }
+    else {
+        rebuild_upgrade_cards(upgrades_grid_object);
+    }
+    is_upgrade_layout_stale = true;
+    upgrades_render();
+}
+
+function patch_upgrade_card(upgrade_id) {
+    const card = document.getElementById(upgrade_id);
+    const is_bought = player.bought_upgrades.includes(upgrade_id);
+    if (card.classList.contains("upgrade_bought") === is_bought) {
+        return;
+    }
+    card.classList.toggle("upgrade_bought", is_bought);
+    if (is_bought) {
+        card.classList.remove("object_clickable", "object_non_clickabale"); // upgrades_render only sets them on unbought cards
+    }
+    card.querySelector(".upgrade_cost, .upgrade_effect").outerHTML = get_upgrade_status_html(upgrade_id);
+    card.onclick = is_bought ? null : buy_upgrade;
+}
+
+function rebuild_upgrade_cards(upgrades_grid_object) {
     let html = "";
     for (const [upgrade_id, upgrade_data] of Object.entries(currently_unlockable_upgrades)) {
         let object_class = "upgrade upgrade_style_" + upgrade_data.style;
-        let requirements = [];
-        for (const resource_requirement of upgrade_data.resource_requirements) {
-            requirements.push(`<p>${format_number(resource_requirement.value)} ${resource_requirement.name}</p>`);
-        }
-        let cost = `<div class="upgrade_cost">${requirements.join("")}</div>`;
-        let effect = "";
-
         if (player.bought_upgrades.includes(upgrade_id)){
             object_class += " upgrade_bought";
-            cost = "";
-            effect = `<p class="upgrade_effect">${format_upgrade_effect(upgrade_id)}</p>`;
         }
         const corners = upgrade_data.style === "default" ? "" :
             ["top_left", "top_right"]
@@ -398,7 +417,7 @@ function draw_upgrades() {
             `<div class="${object_class}" id="${upgrade_id}">` +
             `<p class="upgrade_header">${upgrade_data.name}</p>` +
             `<p class="upgrade_description">${upgrade_data.get_description()}</p>` +
-            cost + effect + corners +
+            get_upgrade_status_html(upgrade_id) + corners +
             (upgrade_data.hint ? `<span class="hover_hint">${upgrade_data.hint}</span>` : "") +
             `</div>`
         );
@@ -410,7 +429,46 @@ function draw_upgrades() {
             document.getElementById(upgrade_id).onclick = buy_upgrade;
         }
     }
-    upgrades_render();
+    for (const [upgrade_id, hold] of Object.entries(upgrade_size_holds)) {
+        const card = document.getElementById(upgrade_id);
+        if (card) {
+            hold.attach(card);
+        }
+    }
+}
+
+// a card doesn't shrink when its text briefly gets shorter (bought shows "Currently …", unbought its cost, and both
+// wrap differently), so frequent rebuying them doesn't shift the rows; by id, as redraws replace the cards
+// (create_size_hold, attach)
+const upgrade_size_holds = {};
+let is_upgrade_layout_stale = false;
+
+function get_upgrade_size_hold(card) {
+    upgrade_size_holds[card.id] ??= create_size_hold(card, {
+        shrink_after_ms: SIZE_SHRINK_AFTER_MS,
+        remeasure: false,
+        on_reset: () => { is_upgrade_layout_stale = true; },
+    });
+    return upgrade_size_holds[card.id];
+}
+
+// each card measured on its own content: stretched to its grid row, it would take on (and keep) its tallest
+// neighbour's height, and after a reflow every card would ratchet up to the tallest ever. All in one layout
+function keep_tallest_upgrades() {
+    if (!is_layout_settled(upgrades_grid_element)) {
+        return; // stays stale: measured once shown and settled
+    }
+    is_upgrade_layout_stale = false;
+    const cards = Object.keys(currently_unlockable_upgrades).map(upgrade_id => document.getElementById(upgrade_id)).filter(Boolean);
+    for (const card of cards) {
+        card.style.alignSelf = "start";
+        card.style.minHeight = "";
+    }
+    const heights = cards.map(card => card.offsetHeight);
+    cards.forEach((card, index) => {
+        card.style.alignSelf = "";
+        get_upgrade_size_hold(card).update(heights[index]);
+    });
 }
 
 // one shared tooltip beside the cursor; the cards' own .hover_hint is the source (hidden in CSS).
@@ -471,11 +529,11 @@ function upgrades_render() {
         }
 
         if (typeof upgrade_data.description === "function") {
-            set_html_if_changed(object.querySelector(".upgrade_description"), upgrade_data.get_description());
+            set_upgrade_html(object.querySelector(".upgrade_description"), upgrade_data.get_description());
         }
 
         if (player.bought_upgrades.includes(upgrade_id)){
-            set_html_if_changed(object.querySelector(".upgrade_effect"), format_upgrade_effect(upgrade_id));
+            set_upgrade_html(object.querySelector(".upgrade_effect"), format_upgrade_effect(upgrade_id));
             continue;
         }
 
@@ -489,6 +547,17 @@ function upgrades_render() {
         }
 
     }
+    if (is_upgrade_layout_stale) {
+        keep_tallest_upgrades();
+    }
+}
+
+// set_html_if_changed, noting that a card's height may have changed
+function set_upgrade_html(element, html) {
+    if (element && element.dataset.last_text !== html) {
+        is_upgrade_layout_stale = true;
+    }
+    set_html_if_changed(element, html);
 }
 
 // is_drawn: false when the caller redraws once after several
@@ -504,6 +573,7 @@ function buy_upgrade_by_id(upgrade_id, is_drawn = true) {
         resource_interfaces[resource_requirement.name].subtract(resource_requirement.value);
     }
     player.bought_upgrades.push(upgrade_id);
+    player.has_bought_upgrade_this_cataclysm = true;
     if (is_drawn) {
         draw_upgrades();
     }

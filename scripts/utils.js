@@ -7,6 +7,112 @@ function set_text(element, text) {
     }
 }
 
+// Size holds: an element whose text changes keeps its largest size, so what's around it doesn't twitch.
+// Never set a held min-width/min-height by hand: use create_size_hold, which owns the rules every hold needs:
+// - measured only when the layout is settled: shown, and not mid Cataclysm animation (it tilts and scales the page)
+// - transform-free sizes (offsetWidth/offsetHeight) unless a hold passes its own measure
+// - reset (and re-measured) on window resize and a manual Cataclysm's animation end, not on auto-Cataclysm
+const size_holds = new Set();
+
+// shrink_after_ms for text that changes every run: values swinging back in rapid auto-Cataclysm loops keep
+// restarting the wait, so those hold still
+const SIZE_SHRINK_AFTER_MS = 1000;
+
+function reset_held_sizes() {
+    for (const hold of size_holds) {
+        hold.reset();
+    }
+}
+
+function settle_held_sizes() {
+    for (const hold of size_holds) {
+        hold.settle();
+    }
+}
+
+window.addEventListener("resize", reset_held_sizes);
+
+const is_layout_settled = element => element.offsetParent !== null
+    && !document.documentElement.classList.contains("cataclysm_anim_playing");
+
+// axis: "width" | "height". measure(element): its natural px (default the layout size). apply(element, px | null):
+// null clears. shrink_after_ms: also shrinks once it has measured smaller for that long (update keeps checking).
+// on_reset: extra state to clear; remeasure: false when the owner re-measures itself after a reset.
+// release() when the element is thrown away
+function create_size_hold(element, {axis = "height", measure, apply, shrink_after_ms = null, on_reset, remeasure = true} = {}) {
+    const property = axis === "width" ? "minWidth" : "minHeight";
+    measure ??= target => axis === "width" ? target.offsetWidth : target.offsetHeight;
+    apply ??= (target, px) => { target.style[property] = px === null ? "" : px + "px"; };
+    const hold = {
+        element: element,
+        held_px: 0,
+        smaller_px: 0,
+        smaller_since: null,
+        set(px) {
+            hold.held_px = px;
+            hold.smaller_since = null;
+            apply(hold.element, px);
+        },
+        // measured_px: for owners that measure several elements in one layout
+        update(measured_px) {
+            if (!is_layout_settled(hold.element)) {
+                return;
+            }
+            const px = Math.ceil(measured_px ?? measure(hold.element));
+            if (px >= hold.held_px) {
+                hold.set(px);
+                return;
+            }
+            apply(hold.element, hold.held_px); // the owner may have cleared it to measure
+            if (shrink_after_ms !== null) {
+                hold.smaller_px = px;
+                hold.smaller_since ??= performance.now(); // UI time: offline catch-up mustn't count
+            }
+        },
+        // settle_held_sizes calls it every render
+        settle() {
+            if (hold.smaller_since !== null && performance.now() - hold.smaller_since >= shrink_after_ms) {
+                hold.set(hold.smaller_px);
+            }
+        },
+        reset() {
+            hold.held_px = 0;
+            hold.smaller_since = null;
+            apply(hold.element, null);
+            on_reset?.();
+            if (remeasure) {
+                hold.update();
+            }
+        },
+        // a redraw replaced the element: carry the held size over
+        attach(new_element) {
+            hold.element = new_element;
+            if (hold.held_px) {
+                apply(new_element, hold.held_px);
+            }
+        },
+        release() {
+            size_holds.delete(hold);
+        },
+    };
+    size_holds.add(hold);
+    return hold;
+}
+
+// for elements that live as long as the page: held as they resize (any cause), on both axes
+function hold_largest_size(elements) {
+    const holds = new Map(elements.map(element => {
+        element.style.boxSizing = "border-box"; // offsetWidth/Height are border-box sizes
+        return [element, [create_size_hold(element, {axis: "width"}), create_size_hold(element, {axis: "height"})]];
+    }));
+    const observer = new ResizeObserver(entries => {
+        for (const entry of entries) {
+            holds.get(entry.target).forEach(hold => hold.update());
+        }
+    });
+    elements.forEach(element => observer.observe(element));
+}
+
 function launch_particle(x, y, target_x, target_y, duration_ms, delay_ms = 0) {
     const dx = target_x - x;
     const dy = target_y - y;
@@ -132,14 +238,22 @@ function now_ms() {
 
 function format_duration(ms) {
     const total_s = Math.floor(ms / 1000);
-    const parts = [[Math.floor(total_s / 86400), "d"], [Math.floor(total_s / 3600) % 24, "h"], [Math.floor(total_s / 60) % 60, "m"], [total_s % 60, "s"]];
+    const parts = [[Math.floor(total_s / 31536000), "y"], [Math.floor(total_s / 86400) % 365, "d"], [Math.floor(total_s / 3600) % 24, "h"],
+        [Math.floor(total_s / 60) % 60, "m"], [total_s % 60, "s"]];
     const first = parts.findIndex(([value]) => value > 0);
-    return first === -1 ? "0s" : parts.slice(first, first + 2).map(([value, unit]) => value + unit).join(" ");
+    return first === -1 ? "0s" : parts.slice(first, first + 2).filter(([value]) => value > 0)
+        .map(([value, unit]) => format_long_number(value) + unit).join(" ");
 }
+
+// exact below a million, where format_number would already say "283.05K"
+const LONG_NUMBER_ABBREVIATE_FROM = 1e6;
+const format_long_number = (value, decimals = 0) => value < LONG_NUMBER_ABBREVIATE_FROM
+    ? (decimals > 0 ? value.toFixed(decimals) : Math.floor(value).toString())
+    : format_number(value);
 
 function format_seconds(seconds) {
     seconds = Math.round(seconds * 100) / 100;
-    return `${seconds} ${seconds === 1 ? "second" : "seconds"}`;
+    return `${seconds < LONG_NUMBER_ABBREVIATE_FROM ? seconds : format_number(seconds)} ${seconds === 1 ? "second" : "seconds"}`;
 }
 
 const capitalize = text => text[0].toUpperCase() + text.slice(1);
@@ -211,6 +325,9 @@ function untitled_realm_remnant_icon(title = "") {
 function realm_remnant_icon() {
     return untitled_realm_remnant_icon(REALM_REMNANT_ICON_NAME);
 }
+
+// the icon wraps with its number, never onto a line of its own
+const realm_remnant_amount = amount => `<span class="nowrap">${amount} ${realm_remnant_icon()}</span>`;
 
 // hold to autobuy: buys at 0.5s and 1s, then each gap is ×0.88 the last
 const AUTOBUY_FIRST_GAP_MS = 500;

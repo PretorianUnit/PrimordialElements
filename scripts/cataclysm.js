@@ -19,6 +19,18 @@ let cataclysm_hold_started_at = null;
 let selected_alignment = null;
 let last_cataclysm_preview = null;
 
+// each preview's gain and [next: …] column widths, held at their widest (style.css .cataclysm_preview)
+const create_preview_column_hold = (preview, property) => create_size_hold(preview, {
+    axis: "width",
+    apply: (target, px) => target.style.setProperty(property, px === null ? "" : px + "px"),
+    shrink_after_ms: SIZE_SHRINK_AFTER_MS,
+    remeasure: false,
+});
+const cataclysm_preview_column_holds = cataclysm_preview_elements.map(preview => [
+    [".cataclysm_gain", create_preview_column_hold(preview, "--cataclysm-gain-w")],
+    [".cataclysm_next", create_preview_column_hold(preview, "--cataclysm-next-w")],
+]);
+
 function can_cataclysm() {
     return get_cataclysm_energy().gte(CATACLYSM_MIN_ENERGY);
 }
@@ -32,6 +44,9 @@ function get_elemental_shard_gain(energy) {
     return 1 + Math.floor((log10 - ELEMENTAL_SHARD_MIN_LOG10) / ELEMENTAL_SHARD_STEP_LOG10 + 1e-9);
 }
 
+const get_cataclysm_remnant_gain = energy =>
+    Math.floor((get_elemental_shard_gain(energy) + get_feat_base_remnants()) * get_research_remnant_multiplier() * get_feat_remnant_multiplier());
+
 function get_energy_for_elemental_shards(shards) {
     return Decimal.pow(10, ELEMENTAL_SHARD_MIN_LOG10 + ELEMENTAL_SHARD_STEP_LOG10 * (shards - 1));
 }
@@ -41,14 +56,22 @@ function get_new_elemental_shards(name, energy) {
     return Math.max(0, get_elemental_shard_gain(energy) - player.elemental_shards[name]);
 }
 
-function cataclysm(alignment) {
+// realm: a Lord's element for its challenge 5 run (lords.js), else null: any Cataclysm ends a realm run
+function cataclysm(alignment, realm = null) {
     check_cataclysm_feats();
+    record_cataclysm_history();
     player.bought_basics_this_cataclysm = false;
+    player.has_bought_crystal_this_cataclysm = false;
+    player.has_bought_speed_this_cataclysm = false;
+    player.has_bought_upgrade_this_cataclysm = false;
+    player.has_compressed_this_cataclysm = false;
+    add_minor_exp("fire", FIRE_CATACLYSM_EXP);
     if (player.alignment) {
         player.elemental_shards[player.alignment] += get_new_elemental_shards(player.alignment, get_cataclysm_energy());
         player.cataclysms_by_alignment[player.alignment] += 1;
     }
-    const remnants_gained = get_elemental_shard_gain(get_cataclysm_energy());
+    const remnants_gained = get_cataclysm_remnant_gain(get_cataclysm_energy());
+    player.full_core_cataclysm_run = player.alignment && is_core_full(100) ? player.full_core_cataclysm_run + 1 : 0;
     player.realm_remnants += remnants_gained;
     player.total_realm_remnants += remnants_gained;
     player.max_energy_this_cataclysm = new Decimal(0);
@@ -57,18 +80,21 @@ function cataclysm(alignment) {
     reset_condense_layer();
     player.start_speed_bought = kept_min_speed_bought;
     player.empty_shards = 0;
+    player.shard_creep = 0;
+    player.fire_first_crits_spent = [];
     reset_tributes();
     reset_core();
     reset_unleash();
+    player.lord_realm = realm;
 
     // edit in place: the Rune objects keep references to these
     const kept_level = has_remnant_upgrade("expedite_3") ? 1 : 0;
-    for (const rune_object of Object.values(all_runes)) {
+    for (const [name, rune_object] of Object.entries(all_runes)) {
         const rune = rune_object.player_rune_object;
-        rune.level = kept_level;
-        rune.progress = 0; // revealed_effects is kept: seen effects stay readable, shown as off until their level again
+        rune.level = is_element_allowed(name) ? kept_level : 0;
+        // revealed_effects is kept, and so are the rows: seen effects stay readable, shown as off until their level again
+        rune.progress = 0;
         rune_object.last_fill_percentage = null;
-        rune_object.build_effect_table();
     }
 
     // must match the defaults in game.js
@@ -79,11 +105,16 @@ function cataclysm(alignment) {
     player.air_next_target = null;
     player.air_switch_at = 0;
     player.earth_focus = {target: "earth", switch_at: 0};
+    player.lv200_casts = {fire: 0, water: 0, earth: 0};
+    player.has_cast_non_water_this_cataclysm = false;
+    player.first_rune_activation = null;
+    player.full_unleash_times = [];
 
     player.alignment = alignment;
     player.cataclysms += 1;
     player.cataclysm_started_at = now_ms();
     player.cataclysm_rune_activations = 0;
+    player.cataclysm_rune_crits = 0;
     is_alignment_glow_waiting = true;
 }
 
@@ -153,6 +184,53 @@ function select_alignment(name) {
     }
     cataclysm_choices_element.classList.toggle("has_selection", name !== null);
     cataclysm_confirm_button.disabled = !name;
+    if (name === null) {
+        pending_borrowed_tributes = {...player.borrowed_tributes};
+    }
+    render_cataclysm_borrow();
+}
+
+// Knowledge row 3: the crossing element's Tribute to borrow, picked here only, so never mid-run. Kept apart until
+// CONFIRM, so a cancelled dialog leaves the current run's pick alone. Built on first use: tributes.js loads later
+let pending_borrowed_tributes = {};
+let cataclysm_borrow_element = null;
+
+function build_cataclysm_borrow() {
+    cataclysm_borrow_element = document.createElement("div");
+    cataclysm_borrow_element.id = "cataclysm_borrow";
+    cataclysm_borrow_element.innerHTML = `<p class="cataclysm_borrow_title"></p><div class="cataclysm_borrow_choices">` +
+        BORROWABLE_TRIBUTE_INDICES.map(index => `<button class="cataclysm_borrow_choice" data-index="${index}">Tribute ${index + 1}</button>`).join("") +
+        `</div><p class="cataclysm_borrow_reward"></p>`;
+    cataclysm_confirm_button.before(cataclysm_borrow_element);
+    for (const button of cataclysm_borrow_element.querySelectorAll(".cataclysm_borrow_choice")) {
+        button.addEventListener("click", () => {
+            const index = Number(button.dataset.index);
+            pending_borrowed_tributes[selected_alignment] = pending_borrowed_tributes[selected_alignment] === index ? null : index;
+            render_cataclysm_borrow();
+        });
+    }
+}
+
+function render_cataclysm_borrow() {
+    const is_shown = selected_alignment !== null && can_borrow_tribute(selected_alignment);
+    if (!is_shown) {
+        if (cataclysm_borrow_element) {
+            cataclysm_borrow_element.hidden = true;
+        }
+        return;
+    }
+    if (!cataclysm_borrow_element) {
+        build_cataclysm_borrow();
+    }
+    cataclysm_borrow_element.hidden = false;
+    const from = TRIBUTE_BORROW[selected_alignment].from;
+    const picked = pending_borrowed_tributes[selected_alignment] ?? null;
+    cataclysm_borrow_element.querySelector(".cataclysm_borrow_title").innerHTML = `Borrow a ${alignment_small_icon(from)} Tribute`;
+    for (const button of cataclysm_borrow_element.querySelectorAll(".cataclysm_borrow_choice")) {
+        button.classList.toggle("is_selected", Number(button.dataset.index) === picked);
+    }
+    cataclysm_borrow_element.querySelector(".cataclysm_borrow_reward").innerHTML =
+        picked === null ? "None picked" : get_tribute_reward_text(from, picked);
 }
 
 const ALIGNMENT_DESCRIPTIONS = {
@@ -175,6 +253,7 @@ cataclysm_confirm_button.addEventListener("click", () => {
         return;
     }
     const alignment = selected_alignment;
+    player.borrowed_tributes[alignment] = pending_borrowed_tributes[alignment] ?? null;
     close_cataclysm_modal();
     play_cataclysm_animation(alignment, () => cataclysm(alignment));
 });
@@ -186,26 +265,33 @@ cataclysm_modal.addEventListener("click", event => {
 });
 
 function render_cataclysm_preview(enabled) {
+    // grid cells (style.css): gains right-aligned in the first column, [next: …] left-aligned in the second
+    const gain_cell = html => `<span class="cataclysm_gain">${html}</span>`;
+    const next_cell = html => `<span class="cataclysm_next">${html}</span>`;
+    const wide_cell = html => `<span class="cataclysm_wide">${html}</span>`;
     let html = "";
-    if (!enabled) {
-        html = `Earn ${format_number(Decimal.sub(CATACLYSM_MIN_ENERGY, get_cataclysm_energy()).ceil())} more Energy`;
+    // only before the first Cataclysm; after it, the same cells as any run (+0 until the minimum), so the start of a
+    // run doesn't twitch
+    if (!enabled && player.cataclysms === 0) {
+        html = wide_cell(`Earn ${format_number(Decimal.sub(CATACLYSM_MIN_ENERGY, get_cataclysm_energy()).ceil())} more Energy`);
     }
     else {
         const energy = get_cataclysm_energy();
-        const still_needed = shards => format_number(get_energy_for_elemental_shards(shards).sub(energy).ceil());
+        const next_text = shards => `[next: ${format_number(get_energy_for_elemental_shards(shards).sub(energy).ceil())} Energy]`;
         const gain = get_elemental_shard_gain(energy);
-        const remnants_html = `+${format_number(gain)} ${realm_remnant_icon()}`;
-        const remnants_next = still_needed(gain + 1);
+        const remnant_gain = enabled ? get_cataclysm_remnant_gain(energy) : 0; // the feats' base Remnants count only once it's allowed
+        const remnants_amount = realm_remnant_amount(`+${format_number(remnant_gain)}`);
+        const remnants_next = next_text(gain + 1);
         if (!player.alignment) {
-            html = `${remnants_html} [next: ${remnants_next} Energy]`;
+            html = gain_cell(remnants_amount) + next_cell(remnants_next);
         }
         else {
             const best = Math.max(player.elemental_shards[player.alignment], gain);
-            const shards_html = `+${format_number(get_new_elemental_shards(player.alignment, energy))} ${elemental_shard_icon(player.alignment)}`;
-            const shards_next = still_needed(best + 1);
+            const shards_amount = `+${format_number(get_new_elemental_shards(player.alignment, energy))} ${elemental_shard_icon(player.alignment)}`;
+            const shards_next = next_text(best + 1);
             html = remnants_next === shards_next
-                ? `${remnants_html} ${shards_html}<br>[next: ${remnants_next} Energy]`
-                : `${remnants_html} [next: ${remnants_next} Energy]<br>${shards_html} [next: ${shards_next} Energy]`;
+                ? wide_cell(`${remnants_amount} ${shards_amount}`) + wide_cell(remnants_next)
+                : gain_cell(remnants_amount) + next_cell(remnants_next) + gain_cell(shards_amount) + next_cell(shards_next);
         }
     }
     if (html !== last_cataclysm_preview) {
@@ -214,6 +300,15 @@ function render_cataclysm_preview(enabled) {
             preview.innerHTML = html;
         }
     }
+    // every render, so a narrower column's shrink wait keeps running; the full-width lines have no such cells
+    cataclysm_preview_elements.forEach((preview, index) => {
+        for (const [selector, hold] of cataclysm_preview_column_holds[index]) {
+            const cells = [...preview.querySelectorAll(selector)];
+            if (cells.length > 0) {
+                hold.update(Math.max(...cells.map(cell => cell.offsetWidth)));
+            }
+        }
+    });
 }
 
 const cataclysm_shard_hint_element = document.getElementById("cataclysm_shard_hint");
@@ -300,11 +395,93 @@ function fit_cataclysm_panel() {
     cataclysm_panel_element.style.right = Math.ceil(document.documentElement.clientWidth - boxes_left - window.scrollX + CATACLYSM_PANEL_GAP_PX) + "px";
 }
 
+// into the same Element, without the animation, so frequent resets don't flicker
+const auto_cataclysm_element = document.getElementById("auto_cataclysm");
+const auto_cataclysm_checkbox = document.getElementById("auto_cataclysm_checkbox");
+const auto_cataclysm_mode_buttons = auto_cataclysm_element.querySelectorAll(".auto_buy_mode");
+const auto_cataclysm_amount_input = document.getElementById("auto_cataclysm_amount");
+const AUTO_CATACLYSM_MODES = {
+    remnants: {label: realm_remnant_icon(), prefix: "at", unit: realm_remnant_icon(), decimals: 0},
+    seconds: {label: "SEC", prefix: "after", unit: "s", decimals: 2},
+};
+const has_auto_cataclysm = () => has_remnant_upgrade("auto_cataclysm");
+
+function is_auto_cataclysm_due() {
+    const settings = player.auto_cataclysm;
+    if (settings.mode === "seconds") {
+        return now_ms() - player.cataclysm_started_at >= settings.seconds * 1000;
+    }
+    return get_cataclysm_remnant_gain(get_cataclysm_energy()) >= settings.remnants;
+}
+
+function auto_cataclysm_tick() {
+    // not in a Lord's realm: any Cataclysm would end it
+    if (!has_auto_cataclysm() || !player.auto_cataclysm.is_on || !player.alignment || player.lord_realm || is_cataclysm_anim_playing || !cataclysm_modal.hidden) {
+        return;
+    }
+    if (can_cataclysm() && is_auto_cataclysm_due()) {
+        cataclysm(player.alignment);
+    }
+}
+
+auto_cataclysm_checkbox.onchange = () => { player.auto_cataclysm.is_on = auto_cataclysm_checkbox.checked; };
+for (const button of auto_cataclysm_mode_buttons) {
+    button.innerHTML = AUTO_CATACLYSM_MODES[button.dataset.mode].label;
+    button.onclick = () => {
+        player.auto_cataclysm.mode = button.dataset.mode;
+        paint_auto_cataclysm(true);
+    };
+}
+auto_cataclysm_amount_input.onchange = () => {
+    const scale = 10 ** AUTO_CATACLYSM_MODES[player.auto_cataclysm.mode].decimals;
+    const amount = Math.floor(Number(auto_cataclysm_amount_input.value) * scale + 1e-9) / scale;
+    if (amount > 0) {
+        player.auto_cataclysm[player.auto_cataclysm.mode] = amount;
+    }
+    paint_auto_cataclysm(true);
+};
+
+// is_mode_change: also rewrites the input, which otherwise is left alone so typing isn't interrupted
+function paint_auto_cataclysm(is_mode_change = false) {
+    const settings = player.auto_cataclysm;
+    const mode = AUTO_CATACLYSM_MODES[settings.mode];
+    auto_cataclysm_checkbox.checked = settings.is_on;
+    for (const button of auto_cataclysm_mode_buttons) {
+        const is_selected = button.dataset.mode === settings.mode;
+        button.classList.toggle("is_selected", is_selected);
+        button.setAttribute("aria-checked", is_selected);
+    }
+    set_text(document.getElementById("auto_cataclysm_prefix"), mode.prefix);
+    set_html_if_changed(document.getElementById("auto_cataclysm_unit"), mode.unit);
+    if (is_mode_change) {
+        auto_cataclysm_amount_input.min = auto_cataclysm_amount_input.step = 10 ** -mode.decimals;
+        auto_cataclysm_amount_input.value = settings[settings.mode];
+    }
+}
+paint_auto_cataclysm(true);
+
+const auto_cataclysm_paused_element = document.getElementById("auto_cataclysm_paused");
+
+function render_auto_cataclysm() {
+    auto_cataclysm_element.hidden = !has_auto_cataclysm();
+    if (auto_cataclysm_element.hidden) {
+        return;
+    }
+    paint_auto_cataclysm();
+    const is_paused = Boolean(player.lord_realm);
+    auto_cataclysm_element.classList.toggle("is_paused", is_paused);
+    auto_cataclysm_paused_element.hidden = !is_paused;
+    if (is_paused) {
+        set_text(auto_cataclysm_paused_element, `Paused while in ${LORD_REALM_NAMES[player.lord_realm]}`);
+    }
+}
+
 const cataclysm_rune_reset_element = document.getElementById("cataclysm_rune_reset");
 
 function cataclysm_render() {
     render_alignment_glow();
     render_cataclysm_panel();
+    render_auto_cataclysm();
     set_text(cataclysm_rune_reset_element, has_remnant_upgrade("expedite_3") ? "rune levels above 1" : "all rune levels");
     const enabled = can_cataclysm();
     for (const button of cataclysm_buttons) {

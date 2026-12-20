@@ -1,6 +1,6 @@
 "use strict";
 
-const FEAT_ICON_DIR = "assets/icons/feats/";
+const FEAT_ICON_DIR = "assets/feats/";
 const FEAT_EXP_MULTIPLIER = 2;
 
 const feats_grid_element = document.getElementById("feats_grid");
@@ -22,11 +22,20 @@ function cataclysm_feat(title, alignment, icon) {
 }
 
 const SWEET_MEMORIES_PERCENT_PER_ORDER = 5;
-const PYRAMID_SCHEME_SHARDS = 65;
+const PYRAMID_SCHEME_SHARDS = 100;
 const SELF_CONTROL_FREE_CRYSTALS = 5;
 const SELF_CONTROL_FREE_POWER_UPGRADES = 5;
+const BLINK_CATACLYSM_MS = 1000;
+const BLINK_BASE_REMNANTS = 1;
+const LONG_SHLONG_DAYS = 100;
+const LONG_SHLONG_DURATION_PERCENT = 10;
+const TOUCH_GRASS_HOURS = 8;
+const TOUCH_GRASS_PERCENT_PER_DAY = 100;
+const MINORS_FEAT_EXP_PERCENT = 25;
+const EXPAND_BASE_PER_LEVEL = 1.3; // here, not infusions.js: that loads after this
+const NO_DIRTY_JOKE_EXPAND_PER_LEVEL = 1.31;
 
-// reward_parts: the rune icon (exp_rune) sits between the first two. Feats with is_met false are awarded by an event (award_feat)
+// reward_parts: reward_icon, or else the rune icon (exp_rune), sits between the first two. Feats with is_met false are awarded by an event (award_feat)
 const feats = {
     "fe001": cataclysm_feat("Check out my mixtape", "fire", "fire.png"),
     "fe002": cataclysm_feat("Taken for Granite", "earth", "stone.jpg"),
@@ -65,6 +74,44 @@ const feats = {
         is_met: () => false,
         reward_parts: [`+${SELF_CONTROL_FREE_CRYSTALS} free crystals, +${SELF_CONTROL_FREE_POWER_UPGRADES} free Power upgrades`],
     },
+    "fe010": {
+        title: "YouShowSpeed",
+        icon: "speed.jpeg",
+        condition_html: `Cataclysm in under ${BLINK_CATACLYSM_MS / 1000} second`,
+        is_met: () => false,
+        reward_parts: [`+${BLINK_BASE_REMNANTS}`, "on all Cataclysms"],
+        reward_icon: realm_remnant_icon(),
+    },
+    "fe011": {
+        title: "Touch Grass",
+        icon: "mimir.jpeg",
+        condition_html: `Spend ${TOUCH_GRASS_HOURS} hours in a single Cataclysm`,
+        // not before the first Cataclysm: there's no realm to be in yet
+        is_met: () => Boolean(player.alignment) && get_cataclysm_hours() >= TOUCH_GRASS_HOURS,
+        reward_parts: [`+${TOUCH_GRASS_PERCENT_PER_DAY}%`, "gain per day of the current Cataclysm"],
+        reward_icon: realm_remnant_icon(),
+    },
+    "fe012": {
+        title: "Truly an Idle Game",
+        icon: "long_shlong.jpg",
+        condition_html: `Have ${LONG_SHLONG_DAYS} days of Unleashed Essence time left`,
+        is_met: () => get_unleash_seconds_left() >= LONG_SHLONG_DAYS * 86400,
+        reward_parts: [`+${LONG_SHLONG_DURATION_PERCENT}%`, " Unleash duration"],
+    },
+    "fe013": {
+        title: "I like minors! :3 Oh sh*t, wait...",
+        icon: "sus.jpeg",
+        condition_html: "Unlock all Minors",
+        is_met: () => LORD_NAMES.every(is_minor_unlocked),
+        reward_parts: [`+${MINORS_FEAT_EXP_PERCENT}% Minor exp`],
+    },
+    "fe014": {
+        title: "No dirty joke here",
+        icon: "does_not_fit.jpeg",
+        condition_html: "Have Core Essence/sec higher than max Core Essence",
+        is_met: () => get_core_capacity() > 0 && get_core_uncapped_rate() > get_core_capacity(),
+        reward_parts: [`Expand infusion base<br>×${EXPAND_BASE_PER_LEVEL.toFixed(2)} → ×${NO_DIRTY_JOKE_EXPAND_PER_LEVEL.toFixed(2)}`],
+    },
     // secret: no trace on the Feats tab until earned
     "fe009": {
         title: "For The Cause!",
@@ -101,6 +148,11 @@ const get_feat_power_multiplier = () => has_feat("fe007")
     ? 1 + SWEET_MEMORIES_PERCENT_PER_ORDER / 100 * Math.log10(Math.max(1, player.realm_remnants)) : 1;
 const get_feat_free_crystals = () => has_feat("fe008") ? SELF_CONTROL_FREE_CRYSTALS : 0;
 const get_feat_free_power_upgrades = () => has_feat("fe008") ? SELF_CONTROL_FREE_POWER_UPGRADES : 0;
+const get_feat_base_remnants = () => has_feat("fe010") ? BLINK_BASE_REMNANTS : 0;
+const get_feat_unleash_duration_multiplier = () => has_feat("fe012") ? 1 + LONG_SHLONG_DURATION_PERCENT / 100 : 1;
+const get_feat_expand_per_level = () => has_feat("fe014") ? NO_DIRTY_JOKE_EXPAND_PER_LEVEL : EXPAND_BASE_PER_LEVEL;
+const get_feat_minor_exp_multiplier = () => has_feat("fe013") ? 1 + MINORS_FEAT_EXP_PERCENT / 100 : 1;
+const get_feat_remnant_multiplier =() => has_feat("fe011") ? 1 + TOUCH_GRASS_PERCENT_PER_DAY / 100 * get_cataclysm_hours() / 24 : 1;
 
 // judged on the realm being left, before cataclysm() resets it; not on the first Cataclysm, from outside any realm
 function check_cataclysm_feats() {
@@ -113,7 +165,9 @@ function check_cataclysm_feats() {
     if (!player.bought_basics_this_cataclysm) {
         award_feat("fe008");
     }
-}
+    if (now_ms() - player.cataclysm_started_at < BLINK_CATACLYSM_MS) {
+        award_feat("fe010");
+    }}
 
 function mark_basic_purchase() {
     player.bought_basics_this_cataclysm = true;
@@ -133,8 +187,9 @@ function fill_feats_grid() {
     for (const [feat_id, feat] of Object.entries(feats)) {
         const is_decrypted = player.decrypted_feats.includes(feat_id);
         const parts = is_decrypted ? feat.reward_parts : feat.cryptic_reward_parts;
+        const reward_icon = feat.reward_icon ?? (feat.exp_rune && feat.exp_rune !== "all" ? rune_icon(feat.exp_rune) : "");
         const reward_html = parts.map((part, index) => `<span class="feat_text">${cipher_html(part)}</span>` +
-            (index === 0 && feat.exp_rune && feat.exp_rune !== "all" ? ` <span class="feat_reward_icon">${rune_icon(feat.exp_rune)}</span> ` : "")).join("");
+            (index === 0 && reward_icon ? ` <span class="feat_reward_icon">${reward_icon}</span> ` : "")).join("");
         const card_html = (
             `<div class="feat${is_decrypted ? " is_unlocked is_revealed" : ""}${feat.has_star === false ? " no_star" : ""}" id="${feat_id}"${feat.is_secret && !has_feat(feat_id) ? " hidden" : ""}>` +
             `<div class="feat_art"><img class="feat_image${feat.is_image_squeezed ? " is_squeezed" : ""}" src="${FEAT_ICON_DIR}${feat.icon}" alt=""></div>` +
@@ -142,7 +197,7 @@ function fill_feats_grid() {
             `<p class="feat_title"><span class="feat_title_text">${cipher_html(is_decrypted ? feat.title : feat.cryptic_title)}</span></p>` +
             `<div class="hover_hint">` +
             `<p>${feat.condition_html}</p>` +
-            (reward_html ? `<p>${reward_html}</p>` : "") +
+            (reward_html ? `<p class="feat_reward">${reward_html}</p>` : "") +
             "</div></div>"
         );
         if (feat.is_secret) {
@@ -154,6 +209,13 @@ function fill_feats_grid() {
     }
     feats_grid_element.innerHTML = html;
     secret_feats_grid_element.innerHTML = secret_html;
+    // the hint goes below; above when it would run past the window bottom (a scroll bar would shift the page)
+    for (const card of document.querySelectorAll("#feats_grid .feat, #secret_feats_grid .feat")) {
+        card.addEventListener("mouseenter", () => {
+            const hint_height = card.querySelector(".hover_hint").offsetHeight;
+            card.classList.toggle("hint_above", card.getBoundingClientRect().bottom + 4 + hint_height > document.documentElement.clientHeight);
+        });
+    }
 }
 
 let is_secret_feats_view = false;

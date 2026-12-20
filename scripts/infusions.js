@@ -28,7 +28,7 @@ const INFUSIONS = {
         name: "Expand",
         icon: "expand.svg",
         base_cost: 1.5e3,
-        get_per_level: () => 1.3,
+        get_per_level: () => get_feat_expand_per_level(),
         effect: "max Core Essence",
     },
     recharge: {
@@ -46,11 +46,19 @@ const INFUSIONS = {
         get_per_level: () => 1.25,
         effect: "rune exp",
     },
+    extend: {
+        name: "Extend",
+        icon: "prolong.svg",
+        is_unlocked: () => has_lord_reward("earth", 1),
+        base_cost: 1e8,
+        get_per_level: () => 1.1,
+        effect: "Unleash duration",
+    },
 };
 
 function is_infusion_available(id) {
-    const {requires_node} = INFUSIONS[id];
-    return player.cataclysms > 0 && (!requires_node || is_node_researched(requires_node));
+    const {requires_node, is_unlocked} = INFUSIONS[id];
+    return player.cataclysms > 0 && (!requires_node || is_node_active(requires_node)) && (!is_unlocked || is_unlocked());
 }
 
 function get_infusion_level(id) {
@@ -62,29 +70,39 @@ const INFUSION_COST_GROWTH = 2;
 function get_infusion_cost(id) {
     const infusion = INFUSIONS[id];
     return infusion.base_cost * Math.pow(INFUSION_COST_GROWTH, get_infusion_level(id))
-        / (has_remnant_upgrade("expand_3") ? get_defrag_multiplier() : 1);
+        / (has_remnant_upgrade("expand_3") ? get_defrag_multiplier() : 1) / get_air_crit_cost_divisor();
 }
 
 function get_infusion_per_level(id) {
     const rune_multiplier = id === "quicken" ? get_air_quicken_multiplier() : id === "empower" ? get_earth_empower_multiplier() : 1;
-    return 1 + (INFUSIONS[id].get_per_level() - 1) * get_stabilisation_multiplier() * rune_multiplier;
+    return 1 + (INFUSIONS[id].get_per_level() - 1) * rune_multiplier;
 }
 
+// bonus levels (Lord offerings, earth 200, In Fusion) can be fractional; only bought levels set the cost
+const get_flat_bonus_infusion_levels = id => get_offering_infusion_levels(id) + (id === "extend" ? get_earth_lv200_extend_levels() : 0)
+    + (is_infusion_available(id) ? get_stabilisation_levels() : 0);
+// In Fusion's % applies to bought and flat bonus levels alike
+const get_bonus_infusion_levels = id => get_flat_bonus_infusion_levels(id) + (is_infusion_available(id)
+    ? (get_infusion_level(id) + get_flat_bonus_infusion_levels(id)) * (get_stabilisation_level_multiplier() - 1) : 0);
+
 function get_infusion_multiplier(id) {
-    return Math.pow(get_infusion_per_level(id), get_infusion_level(id));
+    return Math.pow(get_infusion_per_level(id), get_infusion_level(id) + get_bonus_infusion_levels(id));
 }
 
 const get_empower_power_upgrade_multiplier = () => get_infusion_multiplier("empower");
 const get_infusion_speed_multiplier = () => get_infusion_multiplier("quicken");
 const get_infusion_capacity_multiplier = () => get_infusion_multiplier("expand");
-const get_focus_exp_multiplier = () => is_node_researched("origin") ? get_infusion_multiplier("etch") : 1;
+const get_focus_exp_multiplier = () => is_node_active("origin") ? get_infusion_multiplier("etch") : 1;
 const get_recharge_core_multiplier = () => get_infusion_multiplier("recharge");
+const get_extend_duration_multiplier = () => get_infusion_multiplier("extend");
 const get_best_rune_level_product = () => Object.values(player.all_time_best.rune_levels).reduce((product, level) => product * level, 1);
 const get_quintessence_per_sec = () => player.alignment
     ? get_best_rune_level_product() / QUINTESSENCE_LEVEL_PRODUCT_DIVISOR * get_learn_2_quintessence_multiplier() : 0;
 
 function quintessence_tick(dt) {
-    player.quintessence += get_quintessence_per_sec() * dt / 1000;
+    const gained = get_quintessence_per_sec() * dt / 1000;
+    player.quintessence += gained;
+    player.total_quintessence += gained;
 }
 
 function buy_infusion(id) {
@@ -125,7 +143,9 @@ function render_infusion_cards(cards) {
             continue;
         }
         const cost = get_infusion_cost(card.id);
-        set_text(card.title_element, `${infusion.name} [Lv ${format_number(get_infusion_level(card.id))}]`);
+        const bonus_levels = get_bonus_infusion_levels(card.id);
+        const bonus_text = bonus_levels > 0 ? ` + ${format_number(bonus_levels, 2)}` : "";
+        set_text(card.title_element, `${infusion.name} [lvl ${format_number(get_infusion_level(card.id))}${bonus_text}]`);
         set_text(card.effect_element, `×${format_number(get_infusion_multiplier(card.id), 2)} ${infusion.effect}`);
         set_text(card.scaling_element, `[×${format_number(get_infusion_per_level(card.id), 2)} per level]`);
         set_text(card.button, format_number(Math.ceil(cost)));
@@ -140,7 +160,7 @@ function get_quintessence_gain_html() {
     const best = name => player.all_time_best.rune_levels[name];
     const cells = render_cell => QUINTESSENCE_RUNES.map(render_cell).join("");
     const now_cell = name => {
-        const level = rune_level(name);
+        const level = base_rune_level(name);
         const is_record = level > 0 && level >= best(name);
         return `<td${is_record ? ` class="is_record"` : ""}>${format_number(level)}</td>`;
     };

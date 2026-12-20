@@ -35,12 +35,12 @@ const CORE_HINTS = {
 function get_core_capacity() {
     return player.alignment ? (CORE_CAPACITY + get_reservation_base_capacity()) * get_infusion_capacity_multiplier()
         * get_water_shard_capacity_multiplier() * get_tribute_capacity_multiplier() * get_tribute_3_capacity_multiplier()
-        * get_research_unleash_capacity_multiplier() : 0;
+        * get_research_unleash_capacity_multiplier() * get_water_lv200_capacity_multiplier() : 0;
 }
 
 // the best pool this Cataclysm, not the current one: that drains, and a shrinking max would clamp the fill
 const OVERFLOW_ROOT = 4;
-const get_research_unleash_capacity_multiplier = () => is_node_researched("water_1") ? Math.pow(get_best_unleash_power_multiplier(), 1 / OVERFLOW_ROOT) : 1;
+const get_research_unleash_capacity_multiplier = () => is_node_active("water_1") ? Math.pow(get_best_unleash_power_multiplier(), 1 / OVERFLOW_ROOT) : 1;
 
 function get_earth_core_per_sec() {
     return EARTH_CORE_BASE_PER_SEC + (are_crystals_generating ? EARTH_CORE_PER_SQRT_CRYSTAL * Math.sqrt(get_total_crystals()) : 0);
@@ -75,9 +75,11 @@ function get_core_formula_text() {
 }
 
 const SPREADING_ROOT = 4;
-const get_research_unleash_core_multiplier = () => is_node_researched("fire_1") ? Math.pow(get_unleash_power_multiplier(), 1 / SPREADING_ROOT) : 1;
-const get_core_gain_multiplier = () => get_fire_shard_core_rate_multiplier() * get_tribute_3_core_multiplier() * get_ignition_multiplier()
-    * get_research_unleash_core_multiplier() * get_recharge_core_multiplier() * (1 + get_ebb_and_flow_core_percent() / 100);
+const get_research_unleash_core_multiplier = () => is_node_active("fire_1") ? Math.pow(get_unleash_power_multiplier(), 1 / SPREADING_ROOT) : 1;
+const get_core_gain_multiplier = () => get_fire_shard_core_rate_multiplier() * get_tribute_3_core_multiplier() * get_ignition_multiplier() * get_stoke_core_multiplier()
+    * get_accumulation_core_multiplier()
+    * get_research_unleash_core_multiplier() * get_recharge_core_multiplier() * (1 + get_ebb_and_flow_core_percent() / 100)
+    * get_fire_lv200_core_multiplier();
 
 // every fill goes through here, so its multipliers speed up all of it
 function add_core_fill(amount) {

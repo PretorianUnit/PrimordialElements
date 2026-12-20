@@ -54,6 +54,10 @@ const main_tabs = {
         name: "Goals",
         tab_id: "goals_tab"
     },
+    remnants_button: {
+        name: "Remnants",
+        tab_id: "remnants_tab"
+    },
     feats_button: {
         name: "Feats",
         tab_id: "feats_tab"
@@ -61,6 +65,14 @@ const main_tabs = {
     research_button: {
         name: "Knowledge",
         tab_id: "research_tab"
+    },
+    lords_button: {
+        name: "Lords",
+        tab_id: "lords_tab"
+    },
+    statistics_button: {
+        name: "Statistics",
+        tab_id: "statistics_tab"
     },
     settings_button: {
         name: "Settings",
@@ -88,9 +100,9 @@ const generator_sub_tabs = {
         name: "Elements",
         tab_id: "realm_container"
     },
-    remnants_button: {
-        name: "Remnants",
-        tab_id: "remnants_container"
+    minors_button: {
+        name: "Minors",
+        tab_id: "minors_container"
     },
 }
 

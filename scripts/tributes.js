@@ -2,44 +2,50 @@
 
 const tributes_column_element = document.getElementById("tributes_column");
 
-const TRIBUTE_REQUIREMENTS = [1e3, 500, 1e5, 1e9, 1e11];
-const TRIBUTE_CURRENCIES = ["energy", "rune_exp", "rune_exp", "energy", "energy"];
+const TRIBUTE_REQUIREMENTS = [1e3, 500, 1e5, 1e9, 1e11, 1e4];
+const TRIBUTE_CURRENCIES = ["energy", "rune_exp", "rune_exp", "energy", "energy", "minor_exp"];
+const TRIBUTE_6_INDEX = 5; // hidden until it has a source again
 const TRIBUTE_CHARGE_PER_SEC = 0.1;
 const TRIBUTE_DECRYPT_MS = 2000;
-const TRIBUTE_EXP_MULTIPLIER = 10;
 // defined before TRIBUTE_REWARDS, which uses them while this file loads
 const TRIBUTE_3_FIRE_CORE_PERCENT_PER_LEVEL = 1;
 const TRIBUTE_3_WATER_CAPACITY_PERCENT_PER_LEVEL = 2;
 const TRIBUTE_3_EARTH_REVERB_PER_LEVEL = 0.01;
 const TRIBUTE_3_AIR_COOLDOWN_PER_LEVEL = 0.99;
 const TRIBUTE_1_FIRE_CORE_PER_SEC = 10;
-const TRIBUTE_1_FIRE_POWER_PER_CORE_RATE = 40;
+const TRIBUTE_1_FIRE_POWER_CORE_RATE_DIVISOR = 20;
+const TRIBUTE_1_FIRE_POWER_EXPONENT = 0.8;
 const TRIBUTE_1_WATER_CAPACITY_MULTIPLIER = 2;
-const TRIBUTE_1_WATER_POWER_CAPACITY_DIVISOR = 4e4;
-const TRIBUTE_1_WATER_POWER_ROOT = 3;
+const TRIBUTE_1_WATER_POWER_CAPACITY_DIVISOR = 1e5;
+const TRIBUTE_1_WATER_POWER_EXPONENT = 0.6;
 const TRIBUTE_1_EARTH_CRYSTAL_MULTIPLIER = 1.1;
 const TRIBUTE_1_EARTH_POWER_CRYSTAL_DIVISOR = 50;
 const TRIBUTE_1_AIR_TICK_CAP_MULTIPLIER = 1.5;
 const TRIBUTE_1_AIR_POWER_PER_MAX_SPEED = 30;
 const TRIBUTE_1_TEXTS = {
     air: {bonus: `×${TRIBUTE_1_AIR_TICK_CAP_MULTIPLIER} max ticks/sec`, scaling: `×√(1 + max ticks/sec / ${TRIBUTE_1_AIR_POWER_PER_MAX_SPEED})`},
-    fire: {bonus: `+${TRIBUTE_1_FIRE_CORE_PER_SEC} Core Essence/sec`, scaling: `+100% per ${TRIBUTE_1_FIRE_POWER_PER_CORE_RATE} Core Essence/sec`},
+    fire: {bonus: `+${TRIBUTE_1_FIRE_CORE_PER_SEC} Core Essence/sec`, scaling: `×(1 + (Core Essence/sec / ${TRIBUTE_1_FIRE_POWER_CORE_RATE_DIVISOR})^${TRIBUTE_1_FIRE_POWER_EXPONENT})`},
     earth: {bonus: `×${TRIBUTE_1_EARTH_CRYSTAL_MULTIPLIER} crystals`, scaling: `×√(1 + crystals / ${TRIBUTE_1_EARTH_POWER_CRYSTAL_DIVISOR})`},
-    water: {bonus: `×${TRIBUTE_1_WATER_CAPACITY_MULTIPLIER} max Core Essence`, scaling: `×∛(1 + max Core Essence / ${format_number(TRIBUTE_1_WATER_POWER_CAPACITY_DIVISOR)})`},
+    water: {bonus: `×${TRIBUTE_1_WATER_CAPACITY_MULTIPLIER} max Core Essence`, scaling: `×(1 + max Core Essence / ${format_number(TRIBUTE_1_WATER_POWER_CAPACITY_DIVISOR)})^${TRIBUTE_1_WATER_POWER_EXPONENT}`},
 };
 const TRIBUTE_4_TEXT = "Unlock 3 new upgrades";
 // the locked previews; complete ones show live values (tributes_render)
 const TRIBUTE_REWARDS = Object.fromEntries(Object.entries(TRIBUTE_1_TEXTS).map(([alignment, texts]) =>
-    [alignment, [`${texts.bonus}, Power ${texts.scaling}`, tribute_2_text(alignment), tribute_3_text(alignment), TRIBUTE_4_TEXT, tribute_5_text(alignment)]]));
+    [alignment, [`${texts.bonus}<br>Power ${texts.scaling}`, null, tribute_3_text(alignment), TRIBUTE_4_TEXT, tribute_5_text(alignment), "TBD"]]));
+
+// Tribute 2 follows Extension, so it is read live
+function get_tribute_reward_text(alignment, index) {
+    return index === 1 ? tribute_2_text(alignment) : TRIBUTE_REWARDS[alignment][index];
+}
 
 function tribute_2_text(alignment) {
-    return `×${TRIBUTE_EXP_MULTIPLIER} ${rune_icon(alignment)} exp gain`;
+    return `×${format_number(get_tribute_2_exp_value())} ${rune_icon(alignment)} exp gain`;
 }
 
 function tribute_5_text(alignment) {
     switch (alignment) {
         case "fire":
-            return "Boosts all Essence unleashed based on all time rune activations";
+            return "Boosts all Essence unleashed based on rune activations, all time and this Cataclysm";
         case "water":
             return "Unleashed Essence drains slower the bigger your Core";
         case "earth":
@@ -71,23 +77,52 @@ function is_tribute_complete(index) {
     return player.tributes[index] >= TRIBUTE_REQUIREMENTS[index] || index < (player.tributes_unlocked[player.alignment] ?? 0);
 }
 
+const is_tribute_6_available = () => false;
+const get_tribute_count = () => is_tribute_6_available() ? TRIBUTE_REQUIREMENTS.length : TRIBUTE_6_INDEX;
+
 // tributes complete in order, so the open index is how many this alignment has done
 function record_unlocked_tributes() {
     if (!player.alignment) {
         return;
     }
-    const completed = get_open_tribute_index() ?? TRIBUTE_REQUIREMENTS.length;
+    const completed = get_open_tribute_index() ?? get_tribute_count();
     player.tributes_unlocked[player.alignment] = Math.max(player.tributes_unlocked[player.alignment], completed);
 }
 
 function get_open_tribute_index() {
-    const index = TRIBUTE_REQUIREMENTS.findIndex((requirement, i) => !is_tribute_complete(i));
+    const index = TRIBUTE_REQUIREMENTS.slice(0, get_tribute_count()).findIndex((requirement, i) => !is_tribute_complete(i));
     return index === -1 ? null : index;
+}
+
+// Knowledge row 3: playing an element, one Tribute of the element its tube crosses from works too, on top of your own
+const TRIBUTE_BORROW = {
+    fire: {from: "air", node: "fire_3"},
+    earth: {from: "water", node: "earth_3"},
+    air: {from: "fire", node: "air_3"},
+    water: {from: "earth", node: "water_3"},
+};
+const BORROWABLE_TRIBUTE_INDICES = [1, 2, 4]; // Tributes 2, 3 and 5
+
+const can_borrow_tribute = alignment => Boolean(TRIBUTE_BORROW[alignment]) && is_node_researched(TRIBUTE_BORROW[alignment].node);
+
+// {alignment, index} of the one in effect this run, or null; picked only between Cataclysms (the alignment dialog)
+function get_borrowed_tribute() {
+    const index = player.borrowed_tributes[player.alignment];
+    // in a Lord's realm, the other element's Tribute is off with the rest of it
+    if (player.lord_realm || !can_borrow_tribute(player.alignment) || !BORROWABLE_TRIBUTE_INDICES.includes(index)) {
+        return null;
+    }
+    return {alignment: TRIBUTE_BORROW[player.alignment].from, index};
+}
+
+function is_tribute_borrowed(alignment, index) {
+    const borrowed = get_borrowed_tribute();
+    return borrowed !== null && borrowed.alignment === alignment && borrowed.index === index;
 }
 
 // index is 0-based
 function has_tribute_reward(alignment, index) {
-    return player.alignment === alignment && is_tribute_complete(index);
+    return (player.alignment === alignment && is_tribute_complete(index)) || is_tribute_borrowed(alignment, index);
 }
 
 function get_tribute_tick_cap_multiplier() {
@@ -106,10 +141,10 @@ function get_tribute_1_core_per_sec() {
     return has_tribute_reward("fire", 0) ? TRIBUTE_1_FIRE_CORE_PER_SEC : 0;
 }
 
-const get_tribute_2_exp_value = () => Math.pow(TRIBUTE_EXP_MULTIPLIER, is_node_researched("apex") ? EXTENSION_TRIBUTE_2_POWER : 1);
+const get_tribute_2_exp_value = () => Math.pow(TRIBUTE_EXP_MULTIPLIER, is_node_active("apex") ? EXTENSION_TRIBUTE_2_POWER : 1);
 
 function get_tribute_exp_multiplier(rune_name) {
-    return rune_name === player.alignment && is_tribute_complete(1) ? get_tribute_2_exp_value() : 1;
+    return has_tribute_reward(rune_name, 1) ? get_tribute_2_exp_value() : 1;
 }
 
 function get_tribute_1_power_multiplier() {
@@ -119,9 +154,9 @@ function get_tribute_1_power_multiplier() {
     switch (player.alignment) {
         case "fire":
             // uncapped: a full core keeps its bonus instead of dropping to ×1
-            return 1 + get_core_uncapped_rate() / TRIBUTE_1_FIRE_POWER_PER_CORE_RATE;
+            return 1 + Math.pow(get_core_uncapped_rate() / TRIBUTE_1_FIRE_POWER_CORE_RATE_DIVISOR, TRIBUTE_1_FIRE_POWER_EXPONENT);
         case "water":
-            return Math.pow(1 + get_core_capacity() / TRIBUTE_1_WATER_POWER_CAPACITY_DIVISOR, 1 / TRIBUTE_1_WATER_POWER_ROOT);
+            return Math.pow(1 + get_core_capacity() / TRIBUTE_1_WATER_POWER_CAPACITY_DIVISOR, TRIBUTE_1_WATER_POWER_EXPONENT);
         case "earth":
             return Math.sqrt(1 + get_total_crystals() / TRIBUTE_1_EARTH_POWER_CRYSTAL_DIVISOR);
         case "air":
@@ -160,6 +195,13 @@ function tributes_tick(dt) {
         amount = Math.min(rune.get_total_exp() * share, remaining);
         rune.remove_exp(amount);
     }
+    else if (TRIBUTE_CURRENCIES[index] === "minor_exp") {
+        if (!is_minor_unlocked(player.alignment)) {
+            return;
+        }
+        amount = Math.min(get_minor_total_exp(player.alignment) * share, remaining);
+        remove_minor_exp(player.alignment, amount);
+    }
     else {
         amount = Decimal.min(player.energy.mul(share), remaining).toNumber(); // tribute progress stays a Number: capped by its requirement
         spend_energy(amount);
@@ -171,7 +213,13 @@ function tributes_tick(dt) {
 }
 
 function get_tribute_currency_name(index) {
-    return TRIBUTE_CURRENCIES[index] === "rune_exp" ? `${rune_icon(player.alignment ?? "fire")} exp` : "Energy";
+    switch (TRIBUTE_CURRENCIES[index]) {
+        case "rune_exp":
+            return `${rune_icon(player.alignment ?? "fire")} exp`;
+        case "minor_exp":
+            return `${capitalize(player.alignment ?? "fire")} Minor exp`;
+    }
+    return "Energy";
 }
 
 const tribute_cards = TRIBUTE_REQUIREMENTS.map((requirement, index) => {
@@ -207,8 +255,60 @@ const tribute_cards = TRIBUTE_REQUIREMENTS.map((requirement, index) => {
     };
 });
 
-function get_tribute_3_live_text() {
-    switch (player.alignment ?? "fire") {
+// the borrowed Tribute (Knowledge row 3): under the others, complete from the start, never poured
+const borrowed_tribute_card = (() => {
+    const element = document.createElement("div");
+    element.className = "tribute is_complete has_scaling_hint tribute_borrowed";
+    element.hidden = true;
+    element.innerHTML = `<p class="tribute_title"></p><p class="tribute_progress">Borrowed</p><p class="tribute_reward"></p><span class="hover_hint"></span>`;
+    tributes_column_element.appendChild(element);
+    return {
+        element: element,
+        title_element: element.querySelector(".tribute_title"),
+        reward_element: element.querySelector(".tribute_reward"),
+        hint_element: element.querySelector(".hover_hint"),
+    };
+})();
+
+function get_tribute_live_text(alignment, index) {
+    switch (index) {
+        case 1:
+            return tribute_2_text(alignment);
+        case 2:
+            return get_tribute_3_live_text(alignment);
+        case 4:
+            return get_tribute_5_live_text(alignment);
+    }
+    return "";
+}
+
+function get_tribute_scaling_hint(alignment, index) {
+    switch (index) {
+        case 2:
+            return tribute_3_text(alignment);
+        case 4:
+            return get_tribute_5_hint(alignment);
+    }
+    return is_node_active("apex")
+        ? `×${TRIBUTE_EXP_MULTIPLIER}^${EXTENSION_TRIBUTE_2_POWER} [Extension] ${rune_icon(alignment)} exp gain`
+        : tribute_2_text(alignment);
+}
+
+function render_borrowed_tribute() {
+    const borrowed = get_borrowed_tribute();
+    const card = borrowed_tribute_card;
+    card.element.hidden = !borrowed;
+    if (!borrowed) {
+        return;
+    }
+    card.element.style.setProperty("--core_bright", RESEARCH_COLOURS[borrowed.alignment]);
+    set_html_if_changed(card.title_element, `${alignment_small_icon(borrowed.alignment)} Tribute ${borrowed.index + 1}`);
+    set_html_if_changed(card.reward_element, "Reward: " + get_tribute_live_text(borrowed.alignment, borrowed.index));
+    set_html_if_changed(card.hint_element, get_tribute_scaling_hint(borrowed.alignment, borrowed.index));
+}
+
+function get_tribute_3_live_text(alignment = player.alignment ?? "fire") {
+    switch (alignment) {
         case "fire":
             return `×${format_number(get_tribute_3_core_multiplier(), 2)} Core Essence gain`;
         case "water":
@@ -220,8 +320,7 @@ function get_tribute_3_live_text() {
     }
 }
 
-function get_tribute_5_live_text() {
-    const alignment = player.alignment ?? "fire";
+function get_tribute_5_live_text(alignment = player.alignment ?? "fire") {
     if (alignment === "fire") {
         return `×${format_number(get_fire_tribute_5_multiplier(), 2)} Essence unleashed`;
     }
@@ -231,10 +330,9 @@ function get_tribute_5_live_text() {
     return `×${format_number(TRIBUTE_5_DURATION_FACTORS[alignment](), 2)} Unleash duration`;
 }
 
-function get_tribute_5_hint() {
-    const alignment = player.alignment ?? "fire";
+function get_tribute_5_hint(alignment = player.alignment ?? "fire") {
     if (alignment === "fire") {
-        return `Essence unleashed ${FIRE_TRIBUTE_5_FORMULA}`;
+        return get_fire_tribute_5_formula();
     }
     if (alignment === "air") {
         return `Essence unleashed ${AIR_TRIBUTE_5_FORMULA}`;
@@ -246,9 +344,14 @@ function tributes_render() {
     if (!is_core_section_shown) {
         return;
     }
+    render_borrowed_tribute();
     const open_index = get_open_tribute_index();
-    const rewards = TRIBUTE_REWARDS[player.alignment] ?? TRIBUTE_REWARDS.fire;
+    const rewards_alignment = TRIBUTE_REWARDS[player.alignment] ? player.alignment : "fire";
     tribute_cards.forEach((card, index) => {
+        card.element.hidden = index >= get_tribute_count();
+        if (card.element.hidden) {
+            return;
+        }
         const requirement = TRIBUTE_REQUIREMENTS[index];
         const complete = is_tribute_complete(index);
         card.element.classList.toggle("is_complete", complete);
@@ -286,12 +389,12 @@ function tributes_render() {
             card.hint_element.innerHTML = hint;
         }
         // redrawn only on a change, or the scramble would re-roll every frame
-        const live_text = is_live_tribute_1 ? `${tribute_1_texts.bonus}, Power ×${format_number(get_tribute_1_power_multiplier(), 2)}`
-            : complete && index === 1 ? `×${format_number(get_tribute_2_exp_value())} ${rune_icon(player.alignment ?? "fire")} exp gain`
+        const live_text = is_live_tribute_1 ? `${tribute_1_texts.bonus}<br>Power ×${format_number(get_tribute_1_power_multiplier(), 2)}`
+            : complete && index === 1 ? tribute_2_text(player.alignment ?? "fire")
             : is_live_tribute_3 ? get_tribute_3_live_text()
             : is_live_tribute_5 ? get_tribute_5_live_text() : "";
         const reward_key = `${player.alignment}|${complete}|${live_text}`;
-        const reward = live_text || rewards[index];
+        const reward = live_text || get_tribute_reward_text(rewards_alignment, index);
         const dictionary = player.alignment ?? "default";
         if (just_completed) {
             // live values hold still until the decrypt finishes

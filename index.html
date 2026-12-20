@@ -53,9 +53,17 @@
         </div>
         <div class="content">
             <div id="current_goal">
-                <p id="current_goal_name" class="goal_text"></p>
-                <p id="current_goal_requirements"></p>
-                <p id="current_goal_progress" class="realm_feature_hint" hidden></p>
+                <div id="current_goal_main">
+                    <p id="current_goal_name" class="goal_text"></p>
+                    <p id="current_goal_requirements"></p>
+                    <p id="current_goal_progress" class="realm_feature_hint" hidden></p>
+                </div>
+                <div id="tracked_challenge" hidden>
+                    <button id="tracked_challenge_untrack" aria-label="Untrack">×</button>
+                    <p id="tracked_challenge_title"></p>
+                    <p id="tracked_challenge_requirement"></p>
+                    <p id="tracked_challenge_progress" class="realm_feature_hint"></p>
+                </div>
             </div>
             <div id="cataclysm_panel" class="foldable">
                 <div class="fold_header"><span>Resets</span><button class="fold_toggle" aria-label="Fold">▾</button></div>
@@ -76,11 +84,26 @@
                         <span class="cataclysm_title">CATACLYSM</span>
                         <span class="cataclysm_preview"></span>
                     </button>
+                    <div id="auto_cataclysm" hidden>
+                        <div class="auto_buy_toggle auto_buy_toggle_inline">
+                            <label class="auto_cataclysm_switch">AUTO<input type="checkbox" id="auto_cataclysm_checkbox"><span class="auto_buy_switch"></span></label>
+                            <span class="auto_buy_modes" role="radiogroup" aria-label="Auto-Cataclysm by">
+                                <button type="button" class="auto_buy_mode" role="radio" data-mode="remnants"></button>
+                                <button type="button" class="auto_buy_mode" role="radio" data-mode="seconds">SEC</button>
+                            </span>
+                        </div>
+                        <label id="auto_cataclysm_target"><span id="auto_cataclysm_prefix"></span> <input type="number" id="auto_cataclysm_amount" min="1" step="1"> <span id="auto_cataclysm_unit"></span></label>
+                        <p id="auto_cataclysm_paused" class="realm_feature_hint" hidden></p>
+                    </div>
                 </div>
             </div>
             <div id="actives_panel" class="foldable">
                 <div class="fold_header"><span>Actives</span><button class="fold_toggle" aria-label="Fold">▾</button></div>
                 <div id="actives_tabs"></div>
+                <span id="actives_sort" class="auto_buy_modes" role="radiogroup" aria-label="Sort Actives by">
+                    <button type="button" class="auto_buy_mode" role="radio" data-sort="level" title="By level">LVL</button>
+                    <button type="button" class="auto_buy_mode" role="radio" data-sort="element" title="By element">ELEM</button>
+                </span>
                 <div id="actives_list"></div>
             </div>
             <div id="generator_tab">
@@ -128,7 +151,7 @@
                                 <p id="crystals_amount">Crystals: <span id="crystals_number"></span></p>
                                 <button id="crystals_buy">Form A Crystal: <span id="crystals_cost"></span></button>
                                 <p id="crystal_timer">1</p>
-                                <button id="crystals_buy_max" class="buy_max_drawer">Form <span id="crystals_buy_max_count">0</span> <span id="crystals_buy_max_noun">Crystals</span>: <span id="crystals_buy_max_cost"></span> Energy</button>
+                                <button id="crystals_buy_max" class="buy_max_drawer"><span id="crystals_buy_max_label">Form <span id="crystals_buy_max_count">0</span> <span id="crystals_buy_max_noun">Crystals</span>: <span id="crystals_buy_max_cost"></span> Energy</span></button>
                                 <label id="crystals_auto_buy_toggle" class="auto_buy_toggle">AUTO<input type="checkbox" id="crystals_auto_buy_checkbox"><span class="auto_buy_switch"></span></label>
                             </div>
 
@@ -162,7 +185,9 @@
                             </button>
                             <span id="condense_hint" class="hover_hint">Compress the Engine's Energy into Rune Shards.<br>Compressing resets <span id="condense_resets">Energy, Power upgrades, crystals and upgrades</span>.</span>
                             </div>
-                            <p id="rune_held_rate">When held: <span id="rune_held_rate_value">0 exp/sec</span> <span id="rune_held_scaling"></span><span id="rune_held_all"></span></p>                        </div>
+                            <p id="rune_held_rate">When held: <span id="rune_held_rate_value">0 exp/sec</span> <span id="rune_held_scaling"></span><span id="rune_held_all"></span></p>
+                            <div id="auto_cast_modes" hidden></div>
+                        </div>
                         <div id="runes_blocks">
                             <div id="runes_grid">
                                 <div id="air_rune" class="rune">
@@ -204,12 +229,41 @@
                                         </g>
                                     </svg>
                                 </div>
+                                <div id="water_splash" aria-hidden="true">
+                                    <svg viewBox="0 0 100 100">
+                                        <defs>
+                                            <radialGradient id="water_splash_fill">
+                                                <stop offset="0.4" stop-color="rgb(160, 200, 225)" stop-opacity="0.05"/>
+                                                <stop offset="0.85" stop-color="rgb(160, 200, 225)" stop-opacity="0.3"/>
+                                                <stop offset="1" stop-color="rgb(215, 235, 245)" stop-opacity="0.55"/>
+                                            </radialGradient>
+                                        </defs>
+                                        <circle class="splash_sheet" cx="50" cy="50" r="43"/>
+                                        <circle class="splash_fall" cx="50" cy="50" r="40"/>
+                                        <circle class="splash_ring" cx="50" cy="50" r="46"/>
+                                        <g class="splash_runoff">
+                                            <path d="M81.88 41.46 A33 33 0 0 1 81.88 58.54" transform="rotate(0 50 50)"/>
+                                            <path d="M81.88 41.46 A33 33 0 0 1 81.88 58.54" transform="rotate(45 50 50)"/>
+                                            <path d="M81.88 41.46 A33 33 0 0 1 81.88 58.54" transform="rotate(90 50 50)"/>
+                                            <path d="M81.88 41.46 A33 33 0 0 1 81.88 58.54" transform="rotate(135 50 50)"/>
+                                            <path d="M81.88 41.46 A33 33 0 0 1 81.88 58.54" transform="rotate(180 50 50)"/>
+                                            <path d="M81.88 41.46 A33 33 0 0 1 81.88 58.54" transform="rotate(225 50 50)"/>
+                                            <path d="M81.88 41.46 A33 33 0 0 1 81.88 58.54" transform="rotate(270 50 50)"/>
+                                            <path d="M81.88 41.46 A33 33 0 0 1 81.88 58.54" transform="rotate(315 50 50)"/>
+                                        </g>
+                                    </svg>
+                                </div>
                             </div>
                             <div id="air_rune_effect" class="rune_effect"></div>
                             <div id="fire_rune_effect" class="rune_effect rune_lane_left"></div>
                             <div id="water_rune_effect" class="rune_effect"></div>
                             <div id="earth_rune_effect" class="rune_effect rune_lane_left"></div>
                         </div>
+                        <div id="rune_fold_controls">
+                            <label id="collapse_passive_toggle" class="auto_buy_toggle auto_buy_toggle_inline">COLLAPSE PASSIVE<input type="checkbox" id="collapse_passive_checkbox"><span class="auto_buy_switch"></span></label>
+                            <button id="expand_all_effects_button" hidden>Expand all</button>
+                        </div>
+                        <p id="rune_fold_hint">Click a level badge to fold its effect</p>
 
                     </div>
                     <div id="realm_container">
@@ -260,9 +314,9 @@
                             <div id="shard_bonuses_list"></div>
                         </div>
                     </div>
-                    <div id="remnants_container">
-                        <p id="remnants_balance"></p>
-                        <div id="remnants_columns"></div>
+                    <div id="minors_container">
+                        <div id="minors_switcher" role="tablist" aria-label="Minors"></div>
+                        <div id="minors_grid"></div>
                     </div>
                 </div>
             </div>
@@ -272,9 +326,16 @@
                 </div>
             </div>
 
+            <div id="remnants_tab">
+                <div id="remnants_container">
+                    <p id="remnants_balance"></p>
+                    <div id="remnants_columns"></div>
+                </div>
+            </div>
+
             <div id="feats_tab">
                 <div id="feats_views" hidden>
-                    <button id="feats_view_main" class="feats_view_button is_selected"><img src="assets/icons/feats/trophy_sparkle.svg" alt="Feats"></button>
+                    <button id="feats_view_main" class="feats_view_button is_selected"><img src="assets/feats/trophy_sparkle.svg" alt="Feats"></button>
                     <button id="feats_view_secret" class="feats_view_button">?</button>
                 </div>
                 <div id="feats_grid"></div>
@@ -286,6 +347,36 @@
                     <svg id="research_lines"></svg>
                 </div>
             </div>
+
+            <div id="lords_tab">
+                <div class="lords_fog_sheet lords_base_veil"></div>
+                <div class="lords_fog_sheet lords_tear_veil"></div>
+                <div class="lords_fog_sheet lords_haze"></div>
+                <div class="lords_edge_fade"></div>
+                <div id="lords_switcher" role="tablist" aria-label="Lords"></div>
+                <div id="lords_grid"></div>
+            </div>
+
+            <div id="statistics_tab"><div id="statistics_columns">
+                <div>
+                    <p class="statistics_title">STATISTICS</p>
+                    <table id="stats_table">
+                        <tbody id="stats_rows"></tbody>
+                    </table>
+                </div>
+                <div>
+                    <p class="statistics_title">LAST CATACLYSMS</p>
+                    <table id="cataclysm_history_table">
+                        <thead><tr><th>Time</th><th>Element</th><th>Remnants</th><th>Shards</th></tr></thead>
+                        <tbody id="cataclysm_history_rows"></tbody>
+                    </table>
+                    <p class="statistics_title" id="element_stats_title">TOTALS PER ELEMENT</p>
+                    <table id="element_stats_table">
+                        <thead><tr><th>Element</th><th>Time</th><th>Cataclysms</th><th id="element_stats_realm_header" hidden>Best Energy in realm</th></tr></thead>
+                        <tbody id="element_stats_rows"></tbody>
+                    </table>
+                </div>
+            </div></div>
 
             <div id="settings_tab">
                 <p id="save_status"></p>
@@ -343,9 +434,12 @@
         <script src="scripts/condense.js"></script>
         <script src="scripts/realm.js"></script>
         <script src="scripts/research.js"></script>
+        <script src="scripts/lords.js"></script>
+        <script src="scripts/minors.js"></script>
         <script src="scripts/cataclysm_anim.js"></script>
         <script src="scripts/cataclysm.js"></script>
         <script src="scripts/remnants.js"></script>
+        <script src="scripts/statistics.js"></script>
         <script src="scripts/core.js"></script>
         <script src="scripts/infusions.js"></script>
         <script src="scripts/tributes.js"></script>

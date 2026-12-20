@@ -26,17 +26,26 @@ const player = {
     activations: {}, // {effect_id: {active_until, ready_at}} in ms
     crystal_skip_primed: 0,
     air_rush_uses: 0,
+    lv200_casts: {fire: 0, water: 0, earth: 0}, // the level-200 rune Actives this Cataclysm
+    has_cast_non_water_this_cataclysm: false, // Lords water 4
+    first_rune_activation: null, // the effect id of this Cataclysm's first rune Active (Sunkenreach)
+    full_unleash_times: [], // Lords air 4: auto-Unleashes at 100% within its window
     water_ebb: {started_at: 0, half_period_s: 0},
     cataclysm_started_at: Date.now(),
     rune_activation_times: [], // last 10s only
     total_rune_activations: 0, // never reset
+    total_rune_crits: 0, // never reset; a crit adds its extra casts
     cataclysm_rune_activations: 0,
+    cataclysm_rune_crits: 0, // extra casts from crits (Skyfront)
     empty_shards: 0,
     has_condensed: false, // never reset
     study_target: null,
-    auto_active: null, // kept through Cataclysm
+    auto_actives: [], // effect ids, oldest first; kept through Cataclysm
+    auto_active_groups: {}, // {effect_id: group 1..AUTO_CAST_GROUP_COUNT}; absent: cast asap
+    auto_cast_mode: 0, // what a right-click marks: 0 asap, else that group
     auto_unleash_mode: "off",
     auto_unleash_full_percent: "100",
+    auto_cataclysm: {is_on: false, mode: "remnants", remnants: 10, seconds: 600},
     max_energy_this_reset: new Decimal(0), // since the last Compress
     max_energy_this_cataclysm: new Decimal(0), // kept through Compress
     energy_earned_this_cataclysm: new Decimal(0), // never lowered by spending
@@ -48,34 +57,76 @@ const player = {
     researched_nodes: [], // never reset
     revealed_research: [], // never reset
     decrypted_research: [], // never reset
-    all_time_best: {energy_in_cataclysm: new Decimal(0), ticks_per_sec: 0, rune_levels: {fire: 0, earth: 0, air: 0, water: 0}, first_compress_shards: 0, crystals: 0, max_core: 0}, // never reset
+    all_time_best: {energy_in_cataclysm: new Decimal(0), ticks_per_sec: 0, rune_levels: {fire: 0, earth: 0, air: 0, water: 0}, first_compress_shards: 0, crystals: 0, max_core: 0, unleash_seconds_left: 0}, // never reset
     auto_buy: {power: false, max_speed: false, min_speed: false, crystals: false, upgrades: false, infusions: false},
+    actives_sort: "level", // or "element"
     feats: [], // never reset
     // true until the first cataclysm() clears it, so the run before the first Cataclysm never counts for Self Control
     bought_basics_this_cataclysm: true,
     decrypted_feats: [], // never reset
     earth_focus: {target: "earth", switch_at: 0},
     alignment: null,
+    lord_realm: null, // the element of a Lord challenge 5 run (lords.js), null otherwise; any Cataclysm ends it
+    // the most Energy held in each Lord's realm, as all_time_best.energy_in_cataclysm; for future bonuses. Never reset
+    lord_realm_best_energy: {fire: new Decimal(0), earth: new Decimal(0), air: new Decimal(0), water: new Decimal(0)},
     // stats, never reset
     time_played_ms: 0,
     cataclysms: 0,
     cataclysms_by_alignment: {fire: 0, earth: 0, air: 0, water: 0},
+    time_by_alignment_ms: {fire: 0, earth: 0, air: 0, water: 0}, // counted since this stat was added
+    cataclysm_history: [], // newest first, at most CATACLYSM_HISTORY_LENGTH
     condenses: 0,
+    total_energy_earned: new Decimal(0),
+    total_unleashed: 0,
+    total_quintessence: 0,
+    fastest_cataclysm_ms: null,
+    lord_challenges: {fire: [], earth: [], air: [], water: []}, // done challenge indices, never reset
+    lord_decrypted: {fire: [], earth: [], air: [], water: []}, // challenge indices whose requirement was bought
+    lord_seen_challenges: {fire: [], earth: [], air: [], water: []}, // done ones whose completion was shown
+    seen_affordable_lord_translations: [], // "name:index", no notification dot for these
+    tracked_lord_challenge: null, // "name:index", shown beside the goal
+    lord_offerings: {fire: 0, earth: 0, air: 0, water: 0}, // Remnants ever offered to each Lord, never reset
+    // Minors, never reset
+    minor_levels: {fire: 0, earth: 0, air: 0, water: 0},
+    minor_exp: {fire: 0, earth: 0, air: 0, water: 0},
+    minor_best_levels: {fire: 0, earth: 0, air: 0, water: 0}, // milestones stay once reached, through Tribute 6
+    fire_first_crits_spent: [], // Fire Minor Lv 5: effect ids that used their first crit this Cataclysm
+    shard_creep: 0, // Earth Minor Lv 5: the fraction of a shard grown so far
+    is_shard_creep_off: false, // Earth Minor Lv 5, turned off by the player (for no-shard runs)
+    air_study_match_ms: [], // per second of time played, the last 300 (Lords air 1)
+    air_study_match_second: 0,
+    earth_focus_sequence: 0, // how far into earth, fire, air, water (Lords earth 1)
+    has_swelled_at_ebb_peak: false, // Lords water 1
+    full_core_cataclysm_run: 0, // Cataclysms in a row that ended with a full Core (Lords water 2)
     core_fill: 0,
     unleashed: 0,
+    unleashed_this_cataclysm: 0,
+    // true until the next Cataclysm, so a save from mid-Cataclysm can't count for the Lords' "without …" challenges
+    has_bought_crystal_this_cataclysm: true, // crystals_bought also resets on Compress
+    has_bought_speed_this_cataclysm: true, // Max Speed or Acceleration; Expedite 2's kept Acceleration isn't bought
+    has_bought_upgrade_this_cataclysm: true,
+    has_compressed_this_cataclysm: true,
     best_unleashed: 0,
     quintessence: 0, // never reset
-    infusion_levels: {empower: 0, quicken: 0, expand: 0, etch: 0, recharge: 0}, // never reset
-    tributes: [0, 0, 0, 0, 0], // kept through Compress, cleared by Cataclysm
+    infusion_levels: {empower: 0, quicken: 0, expand: 0, etch: 0, recharge: 0, extend: 0}, // never reset
+    tributes: [0, 0, 0, 0, 0, 0], // kept through Compress, cleared by Cataclysm
     tributes_unlocked: {fire: 0, earth: 0, air: 0, water: 0}, // never reset
+    borrowed_tributes: {fire: null, earth: null, air: null, water: null}, // per played element: the crossing element's Tribute index (Knowledge row 3)
     engine_state: {}, // ticks/sec and crystal timers, copied in by save.js and back out by loop.js
 };
 load_saved_game(); // before anything below reads player
+
+// in a Lord's realm (challenge 5, lords.js), everything of the other elements is off. Here, not in lords.js:
+// runes.js and others call these while loading
+const is_element_allowed = name => !player.lord_realm || player.lord_realm === name;
+// a Lord challenge's reward taking effect; is_lord_challenge_done for whether it was done
+const has_lord_reward = (name, index) => player.lord_challenges[name].includes(index) && is_element_allowed(name);
 
 // every Energy gain goes through here; spending doesn't lower energy_earned_this_cataclysm
 function gain_energy(amount) {
     player.energy = player.energy.add(amount);
     player.energy_earned_this_cataclysm = player.energy_earned_this_cataclysm.add(amount);
+    player.total_energy_earned = player.total_energy_earned.add(amount);
 }
 
 function spend_energy(amount) {
@@ -130,6 +181,7 @@ const power_buy_max_button = document.getElementById("power_buy_max_button");
 const power_buy_max_count_element = document.getElementById("power_buy_max_count");
 const power_buy_max_noun_element = document.getElementById("power_buy_max_noun");
 const power_buy_max_cost_element = document.getElementById("power_buy_max_cost");
+hold_largest_size([power_buy_max_count_element, power_buy_max_noun_element]); // share a line: a longer count would re-centre it
 
 const BUY_MAX_UNLOCK_ENERGY = 100;
 
@@ -207,10 +259,15 @@ function get_buy_max_preview(first_cost, scaling) {
     return {count, total_cost: total_of(count)};
 }
 
+// in one go, as with crystals: a flood of Energy can afford too many to buy one by one
 function buy_max_power_upgrades() {
-    while (player.energy.gte(get_increment_upgrade_cost())) {
-        increase_increment();
+    const {count, total_cost} = get_buy_max_preview(get_increment_upgrade_cost(), POWER_UPGRADE_SCALING);
+    if (count === 0) {
+        return;
     }
+    spend_energy(total_cost);
+    mark_basic_purchase();
+    player.increments_bought += count;
 }
 power_buy_max_button.onclick = buy_max_power_upgrades;
 
@@ -244,8 +301,8 @@ const MAX_SPEED_PER_UPGRADE = 1;
 const ACCELERATION_MULTIPLIER_PER_UPGRADE = 1.5;
 
 // free max upgrades count everywhere bought ones do except the max upgrade's own price
-const get_momentum_free_max_speed_upgrades = () => is_node_researched("air_1") ? player.start_speed_bought : 0;
-const get_alteration_free_max_speed_upgrades = () => has_upgrade("air_up003") ? get_total_infusion_levels() : 0;
+const get_momentum_free_max_speed_upgrades = () => is_node_active("air_1") ? player.start_speed_bought : 0;
+const get_alteration_free_max_speed_upgrades = () => has_upgrade("air_up003") ? Math.floor(get_total_infusion_levels()) : 0;
 const get_free_max_speed_upgrades = () => get_momentum_free_max_speed_upgrades() + get_alteration_free_max_speed_upgrades();
 const get_max_speed_upgrade_count = () => player.max_speed_bought + get_free_max_speed_upgrades();
 
@@ -264,6 +321,7 @@ function buy_max_speed_upgrade() {
     }
     spend_energy(cost);
     mark_basic_purchase();
+    player.has_bought_speed_this_cataclysm = true;
     player.max_speed_bought += 1;
 }
 
@@ -274,6 +332,7 @@ function buy_min_speed_upgrade() {
     }
     spend_energy(cost);
     mark_basic_purchase();
+    player.has_bought_speed_this_cataclysm = true;
     player.start_speed_bought += 1;
 }
 
@@ -335,9 +394,25 @@ function get_per_second_production() {
     return get_generation_value().mul(generator_speed);
 }
 
-// per-tick ramp factor: 1.08 at 1 tick/sec without Acceleration, shrinking as the speed grows
-function get_energy_speedup() {
-    return Math.pow(1.08, get_acceleration_multiplier() * Math.pow(1 / generator_speed, 1.5));
+// per tick, speed × 1.08^(Acceleration / speed^1.5): 1.08 at 1 tick/sec without Acceleration, shrinking as it grows.
+// Stepped exactly while a step is big; once they're tiny, speed^1.5 just grows by 1.5 × Acceleration × ln 1.08 a tick,
+// so the rest goes in one step (a fast Engine far below Max Speed runs millions of ticks a second)
+const SPEED_RAMP_BASE = 1.08;
+const SPEED_RAMP_EXACT_MIN_EXPONENT = 0.01; // below it the closed form is off by under 0.5% a step; at most ~900 exact steps
+function ramp_generator_speed(ticks, max_speed) {
+    const acceleration = get_acceleration_multiplier();
+    let step = 0;
+    for (; step < ticks && generator_speed < max_speed; step++) {
+        const exponent = acceleration * Math.pow(generator_speed, -1.5);
+        if (exponent < SPEED_RAMP_EXACT_MIN_EXPONENT) {
+            break;
+        }
+        generator_speed = Math.min(max_speed, generator_speed * Math.pow(SPEED_RAMP_BASE, exponent));
+    }
+    if (step < ticks && generator_speed < max_speed) {
+        const grown = Math.pow(generator_speed, 1.5) + 1.5 * acceleration * Math.log(SPEED_RAMP_BASE) * (ticks - step);
+        generator_speed = Math.min(max_speed, Math.pow(grown, 2 / 3));
+    }
 }
 
 // solved exactly (not stepped), so big offline steps can't overshoot
@@ -401,9 +476,7 @@ function generator_tick(dt) {
     }
     tick_progress -= ticks;
     run_generator_ticks(ticks);
-    for (let i = 0; i < ticks && generator_speed < max_speed; i++) {
-        generator_speed = Math.min(max_speed, generator_speed * get_energy_speedup());
-    }
+    ramp_generator_speed(ticks, max_speed);
 }
 
 const GLOW_SLOWEST_HALF_PULSE_S = 2.4; // at 1 tick/sec

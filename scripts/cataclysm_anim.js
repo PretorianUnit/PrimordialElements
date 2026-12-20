@@ -291,6 +291,7 @@ function play_cataclysm_animation(alignment, on_covered) {
                 layer.remove();
                 document.documentElement.classList.remove("cataclysm_anim_playing");
                 is_cataclysm_anim_playing = false;
+                reset_held_sizes(); // the holds skipped measuring the tilted, scaled page; measure the settled one
             }, anim.in_ms);
         }, CATACLYSM_EMPTY_MS);
     }, anim.out_ms);

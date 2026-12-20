@@ -7,8 +7,33 @@ const research_button = document.getElementById("research_button");
 const research_tree_element = document.getElementById("research_tree");
 const research_lines_element = document.getElementById("research_lines");
 
-// here, not in tributes.js: RESEARCH_NODES reads it while this file loads
+// here, not in tributes.js: RESEARCH_NODES reads them while this file loads
+const TRIBUTE_EXP_MULTIPLIER = 10;
 const EXTENSION_TRIBUTE_2_POWER = 3;
+
+// row 3: the borrowed Tribute (TRIBUTE_BORROW in tributes.js)
+function get_borrow_description(played, from) {
+    return `While playing ${alignment_small_icon(played)}, also use one ${alignment_small_icon(from)} Tribute (2, 3 or 5), picked at Cataclysm`;
+}
+
+function get_borrow_current(played, from) {
+    const index = player.borrowed_tributes[played];
+    return index === null ? "Currently none picked" : `Currently ${alignment_small_icon(from)} Tribute ${index + 1}`;
+}
+const WILDFIRE_PERCENT_PER_ORDER = 50; // per ×10 faster than 10s: +50% at 1s, +100% at 0.1s
+const WILDFIRE_MAX_PERCENT = 100;
+const EXTENSION_REMNANT_PRODUCT_SCALE = 1e7; // product of the 4 rune levels
+const BEDROCK_HOURS_PER_STEP = 4; // of Unleashed Essence left
+const BEDROCK_PERCENT_PER_STEP = 50;
+const TEMPEST_SCALE = 10;
+const TEMPEST_PERCENT_PER_DOUBLING = 50;
+const DELUGE_SCALE = 1e6;
+const DELUGE_PERCENT_PER_DOUBLING = 10;
+const MERGE_3_COOLDOWN_BASE = 0.933;
+const get_merge_3_cooldown_multiplier = () => is_node_active("merge_3")
+    ? Math.pow(MERGE_3_COOLDOWN_BASE, Math.log10(Math.max(1, get_effective_cataclysms()))) : 1;
+const MERGE_4_DURATION_POWER = 0.1; // "a reduced rate": ×1024 duration gives ×2
+const get_merge_4_unleash_multiplier = () => is_node_active("merge_4") ? Math.pow(get_unleash_duration_multiplier(), MERGE_4_DURATION_POWER) : 1;
 const RESEARCH_NODES = [
     {id: "origin", requires: [], shards: {fire: 1, earth: 1, air: 1, water: 1}, reach: [], name: "Interaction",
         description: "Unlock the <span class=\"research_keyword_focus\">Focus infusion</span>.<br><br>Unleashed Essence also boosts rune exp gain at a reduced rate",
@@ -31,7 +56,43 @@ const RESEARCH_NODES = [
         description: "Improve Unleash scaling based on time spent in current Cataclysm",
         get_current: () => `Currently (Unleashed / ${format_number(UNLEASH_SCALE)})^${format_number(get_unleash_exponent(), 3)}`},
     {id: "apex", requires: ["merge_1", "merge_2"], shards: {fire: 10, earth: 10, air: 10, water: 10}, reach: [], name: "Extension",
-        description: `All Tribute 2 effects ^${EXTENSION_TRIBUTE_2_POWER}`},
+        description: `All Tribute 2 effects ×${TRIBUTE_EXP_MULTIPLIER} → ×${format_number(Math.pow(TRIBUTE_EXP_MULTIPLIER, EXTENSION_TRIBUTE_2_POWER))}<br><br>` +
+            `Bonus ${realm_remnant_icon()} gain based rune levels<br>` +
+            `×log₁₀(10 + ${["fire", "earth", "air", "water"].map(rune_icon).join("×")} / ${format_number(EXTENSION_REMNANT_PRODUCT_SCALE)})²`,
+        get_current: () => `Currently ×${format_number(get_extension_remnant_multiplier(), 2)} ${realm_remnant_icon()} gain`},
+    {id: "fire_2", requires: ["apex"], shards: {}, elements: ["fire"], reach: [{type: "cataclysms", amount: 10000}], name: "Wildfire",
+        description: `${realm_remnant_icon()} gain based on your fastest Cataclysm: up to +${WILDFIRE_MAX_PERCENT}% at 0.1s`,
+        get_current: () => `Currently +${format_number(Math.floor(get_wildfire_percent()))}% ${realm_remnant_icon()} gain`},
+    {id: "earth_2", requires: ["apex"], shards: {}, elements: ["earth"], reach: [{type: "unleash_seconds_left", amount: 6 * 3600}], name: "Bedrock",
+        description: `+${BEDROCK_PERCENT_PER_STEP}% ${realm_remnant_icon()} gain per ${format_duration(BEDROCK_HOURS_PER_STEP * 3.6e6)} of Unleashed Essence time left`,
+        get_current: () => `Currently ×${format_number(get_bedrock_bonus(), 2)} ${realm_remnant_icon()} gain`},
+    {id: "air_2", requires: ["apex"], shards: {}, elements: ["air"], reach: [{type: "rune_activations", amount: 1e5}], name: "Tempest",
+        description: `+${TEMPEST_PERCENT_PER_DOUBLING}% ${realm_remnant_icon()} gain per 2× rune activations this Cataclysm`,
+        get_current: () => `Currently ×${format_number(get_tempest_bonus(), 2)} ${realm_remnant_icon()} gain`},
+    {id: "water_2", requires: ["apex"], shards: {}, elements: ["water"], reach: [{type: "total_unleashed", amount: 1e14}], name: "Deluge",
+        description: `+${DELUGE_PERCENT_PER_DOUBLING}% ${realm_remnant_icon()} gain per 2× Essence unleashed this Cataclysm`,
+        get_current: () => `Currently ×${format_number(get_deluge_bonus(), 2)} ${realm_remnant_icon()} gain`},
+    // each fed from another element's column, so their tubes cross. Borrowing brings in another element's Tribute,
+    // so they're off in every Lord's realm (is_node_active)
+    {id: "fire_3", requires: ["air_2"], shards: {air: 20}, elements: ["air", "fire"], is_off_in_realm: true, reach: [], name: "Fanning",
+        description: get_borrow_description("fire", "air"), get_current: () => get_borrow_current("fire", "air")},
+    {id: "earth_3", requires: ["water_2"], shards: {water: 20}, elements: ["water", "earth"], is_off_in_realm: true, reach: [], name: "Landslide",
+        description: get_borrow_description("earth", "water"), get_current: () => get_borrow_current("earth", "water")},
+    {id: "air_3", requires: ["fire_2"], shards: {fire: 20}, elements: ["fire", "air"], is_off_in_realm: true, reach: [], name: "Convection",
+        description: get_borrow_description("air", "fire"), get_current: () => get_borrow_current("air", "fire")},
+    {id: "water_3", requires: ["earth_2"], shards: {earth: 20}, elements: ["earth", "water"], is_off_in_realm: true, reach: [], name: "Trenching",
+        description: get_borrow_description("water", "earth"), get_current: () => get_borrow_current("water", "earth")},
+    // requirements are placeholders (TBD), likely the Minors' levels
+    {id: "merge_3", requires: ["fire_3", "air_3"], shards: {}, elements: ["fire", "air"],
+        reach: [{type: "minor_level", minor: "fire", amount: 5}, {type: "minor_level", minor: "air", amount: 5}], name: "Inferno",
+        description: `Rune Active cooldowns ×${MERGE_3_COOLDOWN_BASE} per ×10 total Cataclysms`,
+        get_current: () => `Currently ×${format_number(get_merge_3_cooldown_multiplier(), 3)} rune Active cooldowns`},
+    {id: "merge_4", requires: ["earth_3", "water_3"], shards: {}, elements: ["earth", "water"],
+        reach: [{type: "minor_level", minor: "earth", amount: 5}, {type: "minor_level", minor: "water", amount: 5}], name: "Accumulation",
+        description: "Unleashed Essence's duration bonus also boosts Unleashed Essence gain at a reduced rate",
+        get_current: () => `Currently ×${format_number(get_merge_4_unleash_multiplier(), 2)} Unleashed Essence gain`},
+    {id: "apex_2", requires: ["merge_3", "merge_4"], shards: {fire: 35, earth: 35, air: 35, water: 35}, reach: [], name: "TBD",
+        description: "TBD"},
 ];
 
 const RESEARCH_COLOURS = {
@@ -67,7 +128,7 @@ const RESEARCH_REACH_TYPES = {
     },
     rune_level: {
         get_best: req => player.all_time_best.rune_levels[req.rune],
-        text: req => `${rune_icon(req.rune)} Lv ${format_number(req.amount)}`,
+        text: req => `${rune_icon(req.rune)} lvl ${format_number(req.amount)}`,
     },
     // recorded by condense() only when it's the first Compress of a Cataclysm
     first_compress_shards: {
@@ -82,6 +143,26 @@ const RESEARCH_REACH_TYPES = {
         get_best: () => player.all_time_best.max_core,
         text: req => `${format_number(req.amount)} max Core Essence`,
     },
+    cataclysms: {
+        get_best: () => player.cataclysms,
+        text: req => `${format_number(req.amount)} total Cataclysms`,
+    },
+    unleash_seconds_left: {
+        get_best: () => player.all_time_best.unleash_seconds_left,
+        text: req => `Unleashed Essence lasting ${format_duration(req.amount * 1000)}`,
+    },
+    rune_activations: {
+        get_best: () => player.total_rune_activations,
+        text: req => `${format_number(req.amount)} total rune activations`,
+    },
+    total_unleashed: {
+        get_best: () => player.total_unleashed,
+        text: req => `${format_number(req.amount)} total Unleashed Essence`,
+    },
+    minor_level: {
+        get_best: req => player.minor_levels[req.minor],
+        text: req => `${capitalize(req.minor)} Minor lvl ${format_number(req.amount)}`,
+    },
 };
 
 function unlock_research() {
@@ -92,6 +173,30 @@ if (!player.unlocked_goals.includes("go005")) {
 }
 
 const is_node_researched = id => player.researched_nodes.includes(id);
+const RESEARCH_NODES_BY_ID = Object.fromEntries(RESEARCH_NODES.map(node => [node.id, node]));
+// for a node's effect: in a Lord's realm, only nodes of that element (alone or with others) work.
+// is_node_researched for the tree itself
+const is_node_on_in_realm = node => !node.is_off_in_realm && get_node_elements(node).includes(player.lord_realm);
+const is_node_active = id => is_node_researched(id) && (!player.lord_realm || is_node_on_in_realm(RESEARCH_NODES_BY_ID[id]));
+function get_wildfire_percent() {
+    const ms = player.fastest_cataclysm_ms;
+    if (ms === null) {
+        return 0;
+    }
+    const percent = WILDFIRE_PERCENT_PER_ORDER * Math.log10(10000 / Math.max(1, ms));
+    return Math.min(WILDFIRE_MAX_PERCENT, Math.max(0, percent));
+}
+const get_bedrock_bonus = () => 1 + get_unleash_seconds_left() / 3600 / BEDROCK_HOURS_PER_STEP * BEDROCK_PERCENT_PER_STEP / 100;
+const get_tempest_bonus = () => 1 + Math.log2(1 + player.cataclysm_rune_activations / TEMPEST_SCALE) * TEMPEST_PERCENT_PER_DOUBLING / 100;
+const get_deluge_bonus = () => 1 + Math.log2(1 + player.unleashed_this_cataclysm / DELUGE_SCALE) * DELUGE_PERCENT_PER_DOUBLING / 100;
+const get_rune_level_product = () => ALIGNMENTS.reduce((product, name) => product * rune_level(name), 1);
+const get_extension_remnant_multiplier = () =>
+    Math.pow(Math.log10(10 + get_rune_level_product() / EXTENSION_REMNANT_PRODUCT_SCALE), 2);
+const get_research_remnant_multiplier = () => (is_node_active("apex") ? get_extension_remnant_multiplier() : 1)
+    * (is_node_active("fire_2") ? 1 + get_wildfire_percent() / 100 : 1)
+    * (is_node_active("earth_2") ? get_bedrock_bonus() : 1)
+    * (is_node_active("air_2") ? get_tempest_bonus() : 1)
+    * (is_node_active("water_2") ? get_deluge_bonus() : 1);
 const is_node_open = node => !is_node_researched(node.id) && node.requires.every(is_node_researched);
 const is_shard_requirement_met = (name, amount) => player.elemental_shards[name] >= amount;
 const is_reach_requirement_met = req => Decimal.gte(RESEARCH_REACH_TYPES[req.type].get_best(req), req.amount);
@@ -107,6 +212,9 @@ function update_all_time_best() {
     records.ticks_per_sec = Math.max(records.ticks_per_sec, generator_speed);
     records.crystals = Math.max(records.crystals, get_total_crystals());
     records.max_core = Math.max(records.max_core, get_core_capacity());
+    if (player.unleashed > 0) {
+        records.unleash_seconds_left = Math.max(records.unleash_seconds_left, get_unleash_seconds_left());
+    }
     for (const name of ALIGNMENTS) {
         records.rune_levels[name] = Math.max(records.rune_levels[name], player.runes[name].level);
     }
@@ -131,11 +239,17 @@ for (const node of RESEARCH_NODES) {
     (research_layers[layer] ??= []).push(node);
 }
 
+// (row, place in its row), both from 0: how goals and players can name a node
+const get_node_index_text = node => `(${research_node_layer[node.id]}, ${research_layers[research_node_layer[node.id]].indexOf(node)})`;
+
 function get_node_reward_html(node) {
     return `<p class="research_reward_name">${node.name}</p><p class="research_reward_description">${node.description}</p>`;
 }
 
 function get_node_current_html(node) {
+    if (is_node_researched(node.id) && !is_node_active(node.id)) {
+        return `Off in ${LORD_REALM_NAMES[player.lord_realm]}`;
+    }
     return node.get_current && is_node_researched(node.id) ? node.get_current() : "";
 }
 
@@ -202,13 +316,17 @@ for (const layer of research_layers) {
         const element = document.createElement("div");
         const panel_side = layer_sides[index_in_layer];
         // a side panel under another on the same side hangs down from its node instead of centring on it,
-        // so a tall one doesn't reach up into the row above
-        const is_hanging = (panel_side === "left" || panel_side === "right") && previous_layer_sides.includes(panel_side);
+        // so a tall one doesn't reach up into the row above. A lone node's panel sits by the centre line, clear of it
+        const is_hanging = (panel_side === "left" || panel_side === "right") && previous_layer_sides.length > 1
+            && previous_layer_sides.includes(panel_side);
         // nothing beyond the widest row's outer panels but the page's edge, so they widen
         const is_outer = layer.length === RESEARCH_WIDEST_LAYER_SIZE && (index_in_layer === 0 || index_in_layer === layer.length - 1);
+        // between two nodes of the widest row: only the gap's width, even when hanging
+        const is_inner = layer.length === RESEARCH_WIDEST_LAYER_SIZE && !is_outer;
         element.className = `research_node has_panel_${panel_side}`;
         element.innerHTML = `<div class="research_body hover_hint"></div>` +
-            `<div class="research_panel research_panel_${panel_side}${is_hanging ? " is_hanging" : ""}${is_outer ? " is_outer" : ""}">` +
+            `<div class="research_panel research_panel_${panel_side}${is_hanging ? " is_hanging" : ""}${is_outer ? " is_outer" : ""}${is_inner ? " is_inner" : ""}">` +
+            `<span class="research_index">${get_node_index_text(node)}</span>` +
             `<div class="research_panel_reward"></div><p class="research_reward_current"></p></div>`;
         const colours = get_node_colours(node);
         element.style.setProperty("--node_left", colours.left);
@@ -230,6 +348,11 @@ for (const layer of research_layers) {
             last_state: null,
         };
         card.panel_reward_element.innerHTML = card.is_reward_revealed ? get_node_reward_html(node) : cipher_html(card.panel_cryptic_html);
+        // revealed once but locked again (a node added before it): back to encrypted, to decrypt anew when it opens
+        if (card.is_revealed && !is_node_researched(node.id) && !is_node_open(node)) {
+            card.is_revealed = false;
+            player.revealed_research = player.revealed_research.filter(id => id !== node.id);
+        }
         if (!card.is_revealed) {
             card.body_element.innerHTML = cipher_html(get_hint_reward_html(node, card.panel_cryptic_html) +
                 encrypt_html(get_node_requirements_html(node, false), get_node_dictionary(node)));
@@ -249,8 +372,17 @@ function get_node_mix(node) {
     return `color-mix(in srgb, ${colours.left} 50%, ${colours.right})`;
 }
 
+// strictly: segments that only touch at an end (two tubes leaving one node) don't count
+function segments_cross(a, b) {
+    const side = (segment, x, y) => Math.sign((segment.x2 - segment.x1) * (y - segment.y1) - (segment.y2 - segment.y1) * (x - segment.x1));
+    return side(a, b.x1, b.y1) * side(a, b.x2, b.y2) < 0 && side(b, a.x1, a.y1) * side(b, a.x2, a.y2) < 0;
+}
+
 // a wide wall stroke with a narrower black one on top leaves two thin walls. All walls go down before all hollows,
-// so tubes meeting at a node merge instead of cutting through each other
+// so tubes meeting at a node merge instead of cutting through each other. Tubes that cross another are drawn whole,
+// one after another, so they pass over each other instead of merging into a junction
+let last_research_lines_html = "";
+
 function draw_research_lines() {
     const tree_rect = research_tree_element.getBoundingClientRect();
     if (tree_rect.width === 0) {
@@ -259,9 +391,7 @@ function draw_research_lines() {
     research_lines_element.setAttribute("width", tree_rect.width);
     research_lines_element.setAttribute("height", tree_rect.height);
     const gradients = [];
-    const walls = [];
-    const hollows = [];
-    const fills = [];
+    const tubes = [];
     for (const node of RESEARCH_NODES) {
         const to = research_cards[node.id].element.getBoundingClientRect();
         for (const id of node.requires) {
@@ -291,28 +421,63 @@ function draw_research_lines() {
                 `<stop offset="0" style="stop-color: ${get_node_mix(RESEARCH_NODES.find(n => n.id === id))}"/>` +
                 `<stop offset="1" style="stop-color: ${get_node_mix(node)}"/>` +
                 `</linearGradient>`);
-            walls.push(`<line class="research_tube_wall${state}" ${coordinates} stroke="url(#${gradient_id})"/>`);
-            hollows.push(`<line class="research_tube_hollow" ${coordinates}/>`);
-            if (is_researched) {
-                fills.push(`<line class="research_tube_fill" ${coordinates} stroke="url(#${gradient_id})"/>`);
-            }
+            tubes.push({
+                x1, y1, x2, y2,
+                wall: `<line class="research_tube_wall${state}" ${coordinates} stroke="url(#${gradient_id})"/>`,
+                hollow: `<line class="research_tube_hollow" ${coordinates}/>`,
+                fill: is_researched ? `<line class="research_tube_fill" ${coordinates} stroke="url(#${gradient_id})"/>` : "",
+            });
         }
     }
-    research_lines_element.innerHTML = `<defs>${gradients.join("")}${RESEARCH_TUBE_GLOW_FILTER}</defs>` +
-        walls.join("") + hollows.join("") + `<g filter="url(#research_tube_glow)">${fills.join("")}</g>`;
+    const crossing = tubes.filter(tube => tubes.some(other => other !== tube && segments_cross(tube, other)));
+    const merging = tubes.filter(tube => !crossing.includes(tube));
+    const glow = fills => fills ? `<g filter="url(#research_tube_glow)">${fills}</g>` : "";
+    const html = `<defs>${gradients.join("")}${RESEARCH_TUBE_GLOW_FILTER}</defs>` +
+        merging.map(tube => tube.wall).join("") + merging.map(tube => tube.hollow).join("") + glow(merging.map(tube => tube.fill).join("")) +
+        crossing.map(tube => tube.wall + tube.hollow + glow(tube.fill)).join("");
+    if (html !== last_research_lines_html) { // unchanged: keep the rasterised tubes and blur
+        last_research_lines_html = html;
+        research_lines_element.innerHTML = html;
+    }
 }
 
-new ResizeObserver(draw_research_lines).observe(research_tree_element);
+// several triggers can land in one frame (first open: the observer, the node states and the top padding)
+let is_research_lines_scheduled = false;
+function schedule_research_lines() {
+    if (is_research_lines_scheduled) {
+        return;
+    }
+    is_research_lines_scheduled = true;
+    requestAnimationFrame(() => {
+        is_research_lines_scheduled = false;
+        draw_research_lines();
+    });
+}
+
+new ResizeObserver(schedule_research_lines).observe(research_tree_element);
 
 const RESEARCH_DECRYPT_MS = 4000;
 const RESEARCH_CURRENT_FADE_MS = 1000;
+
+// opening the tab paints every node's state at once (the first time, from none): without this, all of them would
+// run their 1s fades together. Real changes while it's open still animate
+let was_research_open = false;
+function settle_research_tree() {
+    research_tree_element.classList.add("is_settling");
+    requestAnimationFrame(() => requestAnimationFrame(() => research_tree_element.classList.remove("is_settling")));
+}
 
 function research_render() {
     const is_open = main_tabs_manager.current_tab === "research_button";
     research_button.classList.toggle("has_notification",
         !is_open && player.researched_nodes.some(id => !player.decrypted_research.includes(id)));
     if (!is_open) {
+        was_research_open = false;
         return;
+    }
+    if (!was_research_open) {
+        was_research_open = true;
+        settle_research_tree();
     }
     let has_changed = false;
     for (const node of RESEARCH_NODES) {
@@ -327,6 +492,7 @@ function research_render() {
             card.element.classList.toggle("is_open", is_open);
             card.element.classList.toggle("is_encrypted", state === "encrypted");
         }
+        card.element.classList.toggle("is_disabled", is_researched && !is_node_active(node.id)); // in another Lord's realm
         if (state === "encrypted") {
             continue;
         }
@@ -359,9 +525,46 @@ function research_render() {
         set_html_if_changed(card.panel_current_element, get_node_current_html(node));
     }
     if (has_changed) {
-        draw_research_lines();
+        schedule_research_lines();
     }
     fit_top_panel_room();
+    fit_layer_gaps();
+}
+
+// a tall panel hanging below its row can reach into the next one: that row moves down just far enough to clear
+// whatever above it actually overlaps it sideways. Measured again only when a panel's height changes
+const LAYER_PANEL_CLEARANCE_PX = 12;
+let last_panel_heights = null;
+function fit_layer_gaps() {
+    const panels = Array.from(research_tree_element.querySelectorAll(".research_panel"));
+    const heights = panels.map(panel => panel.offsetHeight).join();
+    if (heights === last_panel_heights || panels.every(panel => panel.offsetHeight === 0)) {
+        return; // unchanged, or the tab is hidden
+    }
+    last_panel_heights = heights;
+    const rows = Array.from(research_tree_element.querySelectorAll(".research_layer"));
+    let has_moved = false;
+    for (let i = 1; i < rows.length; i++) {
+        const above = Array.from(rows[i - 1].querySelectorAll(".research_panel"), panel => panel.getBoundingClientRect());
+        const here = Array.from(rows[i].querySelectorAll(".research_node, .research_panel"), element => element.getBoundingClientRect());
+        let needed = -Infinity;
+        for (const a of above) {
+            for (const h of here) {
+                if (a.left < h.right && h.left < a.right) {
+                    needed = Math.max(needed, a.bottom + LAYER_PANEL_CLEARANCE_PX - h.top);
+                }
+            }
+        }
+        const current = parseFloat(rows[i].style.marginTop) || 0;
+        const margin = Math.max(0, current + (needed === -Infinity ? -current : needed));
+        if (margin !== current) {
+            rows[i].style.marginTop = `${margin}px`; // read again below, so later rows see this one's move
+            has_moved = true;
+        }
+    }
+    if (has_moved) {
+        schedule_research_lines();
+    }
 }
 
 // the top node's panel grows upward into #research_tree's top padding; padding by its measured height keeps it
@@ -377,6 +580,6 @@ function fit_top_panel_room() {
         last_top_panel_room = room;
         research_tree_element.style.paddingTop = `${room}px`;
         // the nodes moved, but padding doesn't resize the content box, so the ResizeObserver stays quiet
-        draw_research_lines();
+        schedule_research_lines();
     }
 }
