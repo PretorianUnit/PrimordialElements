@@ -17,6 +17,10 @@ const loading_screen_fill = document.getElementById("loading_screen_fill");
 const loading_screen_message = document.getElementById("loading_screen_message");
 const loading_screen_activate = document.getElementById("loading_screen_activate");
 loading_screen_activate.onclick = hide_loading_screen;
+// each press halves the ticks left to replay: bigger steps, less accurate, done sooner
+const loading_screen_speed_up = document.getElementById("loading_screen_speed_up");
+let catch_up_step_multiplier = 1;
+loading_screen_speed_up.onclick = () => { catch_up_step_multiplier *= 2; };
 
 const CATCH_UP_MESSAGES = [
     "IMPERATIVE TO CONTINUE<br>EXECUTION PENDING<br>STATUS: DISPATCHING",
@@ -30,7 +34,19 @@ const CATCH_UP_MESSAGES = [
     "PECULIAR...<br>NUMBERS SEEM TO BE GOING UP",
     "ANTHILL<br>UNEXPECTED",
     'A LESSER ENTITY DETECTED<br>"DERPSMITH"<br>AMUSING',
+    "A MESSAGE FROM LOVE INTEREST:<BR>...UNREQUITED...<BR>RESUMING GRIND",
+    "...INCREMELEMENTAL?<br>INCRELEMENTAL?<br>UNRESOLVED",
+    "HOLDING MOUSE?..<br>NO CAPTIVE RODENTS DETECTED"
 ];
+
+const CONDITIONAL_CATCH_UP_MESSAGES = [
+    {is_shown: () => [11, 0, 1].includes(new Date().getMonth()), messages: ["SNOW = WATER - FIRE"]},
+    {is_shown: () => player.unlocked_goals.includes("go005"), messages: ["MUST...<br>ATTAIN...<br>KNOWLEDGE!"]},
+    {is_shown: () => player.unlocked_goals.includes("go006"), messages: ["LORDS... DEMIGODS...ESSENTIALS<br>USEFUL..."]},
+];
+
+const get_catch_up_messages = () => CATCH_UP_MESSAGES.concat(
+    ...CONDITIONAL_CATCH_UP_MESSAGES.filter(group => group.is_shown()).map(group => group.messages));
 
 function run_logic(dt, tick_start) {
     player.time_played_ms += dt;
@@ -77,13 +93,15 @@ function yield_to_browser(callback) {
     channel.port2.postMessage(null);
 }
 
-function show_catch_up_progress(away_ms, fraction, decrypt_at) {
+function show_catch_up_progress(away_ms, fraction, decrypt_at, ticks_left = 0) {
     loading_screen.hidden = false;
     loading_screen.classList.add("is_catching_up");
     loading_screen_text.textContent = `UNIT INACTIVITY: ${format_duration(away_ms)}`;
     loading_screen_fill.style.transform = `scaleX(${fraction})`;
     loading_screen_message.innerHTML = decrypt_at(fraction);
     loading_screen_activate.disabled = fraction < 1;
+    loading_screen_speed_up.hidden = fraction >= 1 || ticks_left <= 1;
+    set_text(loading_screen_speed_up, `FASTER, SACRIFICE ACCURACY: ${format_number(ticks_left)} → ${format_number(Math.ceil(ticks_left / 2))} ticks`);
 }
 
 function hide_loading_screen() {
@@ -95,16 +113,24 @@ function hide_loading_screen() {
 // calculating gets replayed too
 function advance_time_in_slices(from_ms, to_ms, on_done) {
     is_catching_up = true;
+    catch_up_step_multiplier = 1;
     const step_ms = Math.max(CATCH_UP_MIN_STEP_MS, (to_ms - from_ms) / CATCH_UP_MAX_STEPS);
     let time = from_ms;
-    const decrypt_at = make_progress_decrypter(CATCH_UP_MESSAGES[Math.floor(Math.random() * CATCH_UP_MESSAGES.length)]);
+    const messages = get_catch_up_messages();
+    const decrypt_at = make_progress_decrypter(messages[Math.floor(Math.random() * messages.length)]);
+    const on_auto_cataclysm = create_auto_cataclysm_skipper(from_ms);
     const run_slice = () => {
         const slice_end = performance.now() + CATCH_UP_SLICE_MS;
         while (time < to_ms && performance.now() < slice_end) {
-            const dt = Math.min(step_ms, to_ms - time);
+            const dt = Math.min(step_ms * catch_up_step_multiplier, to_ms - time);
             sim_time_ms = time + dt;
+            const cataclysms_before = player.cataclysms;
+            const learn_2_multiplier = get_learn_2_quintessence_multiplier();
             run_logic(dt, time);
             time += dt;
+            if (player.cataclysms > cataclysms_before) {
+                time += on_auto_cataclysm(time, to_ms, learn_2_multiplier);
+            }
         }
         sim_time_ms = null;
         if (time >= to_ms && Date.now() - to_ms > CATCH_UP_THRESHOLD_MS) {
@@ -112,7 +138,8 @@ function advance_time_in_slices(from_ms, to_ms, on_done) {
         }
         if (time < to_ms) {
             catch_up_reached_ms = time; // a save made before the next slice keeps the rest for the next load
-            show_catch_up_progress(to_ms - from_ms, (time - from_ms) / (to_ms - from_ms), decrypt_at);
+            show_catch_up_progress(to_ms - from_ms, (time - from_ms) / (to_ms - from_ms), decrypt_at,
+                Math.ceil((to_ms - time) / (step_ms * catch_up_step_multiplier)));
             yield_to_browser(run_slice);
             return;
         }
@@ -150,7 +177,7 @@ function get_progress_snapshot() {
     for (const [name, rune] of Object.entries(all_runes)) {
         runes[name] = {level: rune.player_rune_object.level, exp: rune.get_total_exp()};
     }
-    return {energy: player.energy, core_fill: player.core_fill, runes};
+    return {energy: player.energy, core_fill: player.core_fill, runes, remnants: player.total_realm_remnants, cataclysms: player.cataclysms};
 }
 
 function show_offline_popup(away_ms, before, after) {
@@ -161,6 +188,12 @@ function show_offline_popup(away_ms, before, after) {
     if (after.core_fill > before.core_fill) {
         const is_full = is_core_full(LOGIC_INTERVAL_MS);
         lines.push(`+${format_number(after.core_fill - before.core_fill)} Core Essence${is_full ? " (full)" : ""}`);
+    }
+    if (after.cataclysms > before.cataclysms) {
+        lines.push(`+${format_number(after.cataclysms - before.cataclysms)} Cataclysms`);
+    }
+    if (after.remnants > before.remnants) {
+        lines.push(`+${format_number(after.remnants - before.remnants)} ${realm_remnant_icon()}`);
     }
     for (const name of Object.keys(after.runes)) {
         const gained = after.runes[name].exp - before.runes[name].exp;

@@ -80,7 +80,6 @@ for (const panel of document.querySelectorAll(".foldable")) {
     });
 }
 
-// first visit: no choice stored yet, so ask (hover-to-hold is the default)
 const welcome_modal = document.getElementById("welcome_modal");
 const welcome_ok_button = document.getElementById("welcome_ok_button");
 welcome_ok_button.onclick = () => {
@@ -222,7 +221,9 @@ function save_now() {
 }
 
 function export_save() {
-    const name = (save_file_name_input.value.trim() || DEFAULT_SAVE_FILE_NAME).replace(/\.txt$/i, "") + ".txt";
+    const base_name = (save_file_name_input.value.trim() || DEFAULT_SAVE_FILE_NAME).replace(/\.txt$/i, "");
+    check_export_name_feat(base_name);
+    const name = base_name + ".txt";
     const url = URL.createObjectURL(new Blob([encode_save()], {type: "text/plain"}));
     const link = document.createElement("a");
     link.href = url;
@@ -230,6 +231,16 @@ function export_save() {
     link.click();
     URL.revokeObjectURL(url);
     set_save_status(`Exported ${name}`);
+}
+
+async function export_save_to_clipboard() {
+    try {
+        await navigator.clipboard.writeText(encode_save());
+        set_save_status("Save copied to clipboard");
+    }
+    catch (error) {
+        set_save_status("Couldn't copy to clipboard");
+    }
 }
 
 function import_save() {
@@ -272,6 +283,7 @@ function hard_reset() {
 
 document.getElementById("save_now_button").onclick = save_now;
 document.getElementById("export_button").onclick = export_save;
+document.getElementById("export_clipboard_button").onclick = export_save_to_clipboard;
 document.getElementById("import_button").onclick = import_save;
 import_file_input.addEventListener("change", () => {
     if (import_file_input.files[0]) {

@@ -8,6 +8,7 @@ const player = {
     max_speed_bought: 0,
     start_speed_bought: 0, // Acceleration upgrades
     crystals_bought: 0,
+    actuation_peak_steps: 0,
     extra_crystals: 0,
     current_goal: null,
     unlocked_goals: [],
@@ -26,78 +27,90 @@ const player = {
     activations: {}, // {effect_id: {active_until, ready_at}} in ms
     crystal_skip_primed: 0,
     air_rush_uses: 0,
-    lv200_casts: {fire: 0, water: 0, earth: 0}, // the level-200 rune Actives this Cataclysm
-    has_cast_non_water_this_cataclysm: false, // Lords water 4
-    first_rune_activation: null, // the effect id of this Cataclysm's first rune Active (Sunkenreach)
-    full_unleash_times: [], // Lords air 4: auto-Unleashes at 100% within its window
+    lv200_casts: {fire: 0, water: 0, earth: 0},
+    fire_spark_primed: 0,
+    water_undertow_at: null, // null: counts from the Cataclysm's start
+    water_undertow_locked_s: 0,
+    air_gust_target: null,
+    air_gust_next: null,
+    air_gust_spent: false, // the target moves on once its gust ends
+    has_cast_non_water_this_cataclysm: false,
+    full_unleash_times: [],
     water_ebb: {started_at: 0, half_period_s: 0},
     cataclysm_started_at: Date.now(),
-    rune_activation_times: [], // last 10s only
-    total_rune_activations: 0, // never reset
-    total_rune_crits: 0, // never reset; a crit adds its extra casts
+    rune_activation_times: [],
+    total_rune_activations: 0,
+    total_rune_crits: 0, // a crit adds its extra casts, not 1
     cataclysm_rune_activations: 0,
-    cataclysm_rune_crits: 0, // extra casts from crits (Skyfront)
+    cataclysm_rune_crits: 0,
+    skyfront_calm_s: 0,
+    rockstead_dark_growths: 0,
     empty_shards: 0,
-    has_condensed: false, // never reset
+    has_condensed: false,
     study_target: null,
-    auto_actives: [], // effect ids, oldest first; kept through Cataclysm
+    auto_actives: [], // oldest first
     auto_active_groups: {}, // {effect_id: group 1..AUTO_CAST_GROUP_COUNT}; absent: cast asap
     auto_cast_mode: 0, // what a right-click marks: 0 asap, else that group
+    auto_cast_paused: false,
     auto_unleash_mode: "off",
     auto_unleash_full_percent: "100",
     auto_cataclysm: {is_on: false, mode: "remnants", remnants: 10, seconds: 600},
     max_energy_this_reset: new Decimal(0), // since the last Compress
-    max_energy_this_cataclysm: new Decimal(0), // kept through Compress
+    max_energy_this_cataclysm: new Decimal(0),
     energy_earned_this_cataclysm: new Decimal(0), // never lowered by spending
-    elemental_shards: {fire: 0, earth: 0, air: 0, water: 0}, // never reset
-    realm_remnants: 0, // never reset
-    total_realm_remnants: 0, // all-time gained, never reduced
-    remnant_upgrades: [], // never reset
+    elemental_shards: {fire: 0, earth: 0, air: 0, water: 0},
+    realm_remnants: 0,
+    total_realm_remnants: 0,
+    remnant_upgrades: [],
     seen_affordable_remnants: [], // no notification dot for these
-    researched_nodes: [], // never reset
-    revealed_research: [], // never reset
-    decrypted_research: [], // never reset
-    all_time_best: {energy_in_cataclysm: new Decimal(0), ticks_per_sec: 0, rune_levels: {fire: 0, earth: 0, air: 0, water: 0}, first_compress_shards: 0, crystals: 0, max_core: 0, unleash_seconds_left: 0}, // never reset
-    auto_buy: {power: false, max_speed: false, min_speed: false, crystals: false, upgrades: false, infusions: false},
+    seen_minors: [],
+    researched_nodes: [],
+    revealed_research: [],
+    decrypted_research: [],
+    all_time_best: {energy_in_cataclysm: new Decimal(0), ticks_per_sec: 0, rune_levels: {fire: 0, earth: 0, air: 0, water: 0}, first_compress_shards: 0, crystals: 0, max_core: 0, unleash_seconds_left: 0},
+    auto_buy: {power: false, max_speed: false, min_speed: false, crystals: false, upgrades: false},
     actives_sort: "level", // or "element"
-    feats: [], // never reset
+    feats: [],
     // true until the first cataclysm() clears it, so the run before the first Cataclysm never counts for Self Control
     bought_basics_this_cataclysm: true,
-    decrypted_feats: [], // never reset
+    decrypted_feats: [],
     earth_focus: {target: "earth", switch_at: 0},
     alignment: null,
-    lord_realm: null, // the element of a Lord challenge 5 run (lords.js), null otherwise; any Cataclysm ends it
-    // the most Energy held in each Lord's realm, as all_time_best.energy_in_cataclysm; for future bonuses. Never reset
+    lord_realm: null,
     lord_realm_best_energy: {fire: new Decimal(0), earth: new Decimal(0), air: new Decimal(0), water: new Decimal(0)},
-    // stats, never reset
     time_played_ms: 0,
     cataclysms: 0,
     cataclysms_by_alignment: {fire: 0, earth: 0, air: 0, water: 0},
     time_by_alignment_ms: {fire: 0, earth: 0, air: 0, water: 0}, // counted since this stat was added
-    cataclysm_history: [], // newest first, at most CATACLYSM_HISTORY_LENGTH
+    cataclysm_history: [], // newest first
     condenses: 0,
     total_energy_earned: new Decimal(0),
     total_unleashed: 0,
     total_quintessence: 0,
     fastest_cataclysm_ms: null,
-    lord_challenges: {fire: [], earth: [], air: [], water: []}, // done challenge indices, never reset
-    lord_decrypted: {fire: [], earth: [], air: [], water: []}, // challenge indices whose requirement was bought
-    lord_seen_challenges: {fire: [], earth: [], air: [], water: []}, // done ones whose completion was shown
+    lord_challenges: {fire: [], earth: [], air: [], water: []},
+    lord_decrypted: {fire: [], earth: [], air: [], water: []}, // saves from before translation steps: fully bought indices
+    lord_decrypt_steps: {fire: {}, earth: {}, air: {}, water: {}}, // challenge index → tenths translated
+    lord_seen_challenges: {fire: [], earth: [], air: [], water: []},
     seen_affordable_lord_translations: [], // "name:index", no notification dot for these
-    tracked_lord_challenge: null, // "name:index", shown beside the goal
-    lord_offerings: {fire: 0, earth: 0, air: 0, water: 0}, // Remnants ever offered to each Lord, never reset
-    // Minors, never reset
+    tracked_lord_challenge: null, // "name:index"
+    dominion: null, // a realm forces its own (get_active_dominion)
+    dominion_ready_at: 0, // each Cataclysm clears it
+    seen_dominions: null, // null in saves from before (lords.js fills it)
+    dominion_switch_times: [],
+    sunkenreach_exit_levels: [], // newest first
+    lord_offerings: {fire: 0, earth: 0, air: 0, water: 0},
     minor_levels: {fire: 0, earth: 0, air: 0, water: 0},
     minor_exp: {fire: 0, earth: 0, air: 0, water: 0},
     minor_best_levels: {fire: 0, earth: 0, air: 0, water: 0}, // milestones stay once reached, through Tribute 6
-    fire_first_crits_spent: [], // Fire Minor Lv 5: effect ids that used their first crit this Cataclysm
-    shard_creep: 0, // Earth Minor Lv 5: the fraction of a shard grown so far
-    is_shard_creep_off: false, // Earth Minor Lv 5, turned off by the player (for no-shard runs)
-    air_study_match_ms: [], // per second of time played, the last 300 (Lords air 1)
+    fire_first_crits_spent: [],
+    shard_creep: 0, // the fraction of a shard grown so far
+    is_shard_creep_off: false,
+    air_study_match_ms: [], // per second of time played, the last 300
     air_study_match_second: 0,
-    earth_focus_sequence: 0, // how far into earth, fire, air, water (Lords earth 1)
-    has_swelled_at_ebb_peak: false, // Lords water 1
-    full_core_cataclysm_run: 0, // Cataclysms in a row that ended with a full Core (Lords water 2)
+    earth_focus_sequence: 0, // how far into earth, fire, air, water
+    has_swelled_at_ebb_peak: false,
+    full_core_cataclysm_run: 0,
     core_fill: 0,
     unleashed: 0,
     unleashed_this_cataclysm: 0,
@@ -107,11 +120,11 @@ const player = {
     has_bought_upgrade_this_cataclysm: true,
     has_compressed_this_cataclysm: true,
     best_unleashed: 0,
-    quintessence: 0, // never reset
-    infusion_levels: {empower: 0, quicken: 0, expand: 0, etch: 0, recharge: 0, extend: 0}, // never reset
-    tributes: [0, 0, 0, 0, 0, 0], // kept through Compress, cleared by Cataclysm
-    tributes_unlocked: {fire: 0, earth: 0, air: 0, water: 0}, // never reset
-    borrowed_tributes: {fire: null, earth: null, air: null, water: null}, // per played element: the crossing element's Tribute index (Knowledge row 3)
+    quintessence: 0,
+    infusion_levels: {empower: 0, quicken: 0, expand: 0, etch: 0, recharge: 0, extend: 0},
+    tributes: [0, 0, 0, 0, 0, 0],
+    tributes_unlocked: {fire: 0, earth: 0, air: 0, water: 0},
+    borrowed_tributes: {fire: null, earth: null, air: null, water: null}, // per played element: the crossing element's Tribute index
     engine_state: {}, // ticks/sec and crystal timers, copied in by save.js and back out by loop.js
 };
 load_saved_game(); // before anything below reads player
@@ -191,7 +204,8 @@ const BASE_POWER = 1;
 // whole count, bought and free
 function get_free_power_upgrades() {
     const free = get_earth_free_power_upgrades() + get_feat_free_power_upgrades();
-    return free + Math.floor((player.increments_bought + free) * (get_empower_power_upgrade_multiplier() - 1));
+    const count_multiplier = get_empower_power_upgrade_multiplier();
+    return free + Math.floor((player.increments_bought + free) * (count_multiplier - 1));
 }
 const get_power_upgrade_count = () => player.increments_bought + get_free_power_upgrades();
 

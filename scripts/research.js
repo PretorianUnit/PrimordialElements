@@ -20,15 +20,15 @@ function get_borrow_current(played, from) {
     const index = player.borrowed_tributes[played];
     return index === null ? "Currently none picked" : `Currently ${alignment_small_icon(from)} Tribute ${index + 1}`;
 }
-const WILDFIRE_PERCENT_PER_ORDER = 50; // per ×10 faster than 10s: +50% at 1s, +100% at 0.1s
-const WILDFIRE_MAX_PERCENT = 100;
+const WILDFIRE_FULL_CATACLYSMS = 10000; // +100% here, then by the square root
 const EXTENSION_REMNANT_PRODUCT_SCALE = 1e7; // product of the 4 rune levels
-const BEDROCK_HOURS_PER_STEP = 4; // of Unleashed Essence left
-const BEDROCK_PERCENT_PER_STEP = 50;
-const TEMPEST_SCALE = 10;
-const TEMPEST_PERCENT_PER_DOUBLING = 50;
+const BEDROCK_HOURS_DIVISOR = 6; // of Unleashed Essence left
+const BEDROCK_EXPONENT = 0.9;
+const TEMPEST_ACTIVATIONS_DIVISOR = 200;
+const TEMPEST_EXPONENT = 0.9;
 const DELUGE_SCALE = 1e6;
-const DELUGE_PERCENT_PER_DOUBLING = 10;
+const DELUGE_DOUBLINGS_DIVISOR = 12;
+const DELUGE_EXPONENT = 2;
 const MERGE_3_COOLDOWN_BASE = 0.933;
 const get_merge_3_cooldown_multiplier = () => is_node_active("merge_3")
     ? Math.pow(MERGE_3_COOLDOWN_BASE, Math.log10(Math.max(1, get_effective_cataclysms()))) : 1;
@@ -57,20 +57,19 @@ const RESEARCH_NODES = [
         get_current: () => `Currently (Unleashed / ${format_number(UNLEASH_SCALE)})^${format_number(get_unleash_exponent(), 3)}`},
     {id: "apex", requires: ["merge_1", "merge_2"], shards: {fire: 10, earth: 10, air: 10, water: 10}, reach: [], name: "Extension",
         description: `All Tribute 2 effects ×${TRIBUTE_EXP_MULTIPLIER} → ×${format_number(Math.pow(TRIBUTE_EXP_MULTIPLIER, EXTENSION_TRIBUTE_2_POWER))}<br><br>` +
-            `Bonus ${realm_remnant_icon()} gain based rune levels<br>` +
-            `×log₁₀(10 + ${["fire", "earth", "air", "water"].map(rune_icon).join("×")} / ${format_number(EXTENSION_REMNANT_PRODUCT_SCALE)})²`,
+            `Gain more ${realm_remnant_icon()} based on the product of rune levels`,
         get_current: () => `Currently ×${format_number(get_extension_remnant_multiplier(), 2)} ${realm_remnant_icon()} gain`},
     {id: "fire_2", requires: ["apex"], shards: {}, elements: ["fire"], reach: [{type: "cataclysms", amount: 10000}], name: "Wildfire",
-        description: `${realm_remnant_icon()} gain based on your fastest Cataclysm: up to +${WILDFIRE_MAX_PERCENT}% at 0.1s`,
+        description: `Gain more ${realm_remnant_icon()} based on total Cataclysms`,
         get_current: () => `Currently +${format_number(Math.floor(get_wildfire_percent()))}% ${realm_remnant_icon()} gain`},
     {id: "earth_2", requires: ["apex"], shards: {}, elements: ["earth"], reach: [{type: "unleash_seconds_left", amount: 6 * 3600}], name: "Bedrock",
-        description: `+${BEDROCK_PERCENT_PER_STEP}% ${realm_remnant_icon()} gain per ${format_duration(BEDROCK_HOURS_PER_STEP * 3.6e6)} of Unleashed Essence time left`,
+        description: `Gain more ${realm_remnant_icon()} based on Unleashed Essence time left`,
         get_current: () => `Currently ×${format_number(get_bedrock_bonus(), 2)} ${realm_remnant_icon()} gain`},
     {id: "air_2", requires: ["apex"], shards: {}, elements: ["air"], reach: [{type: "rune_activations", amount: 1e5}], name: "Tempest",
-        description: `+${TEMPEST_PERCENT_PER_DOUBLING}% ${realm_remnant_icon()} gain per 2× rune activations this Cataclysm`,
+        description: `Gain more ${realm_remnant_icon()} based on rune activations this Cataclysm`,
         get_current: () => `Currently ×${format_number(get_tempest_bonus(), 2)} ${realm_remnant_icon()} gain`},
     {id: "water_2", requires: ["apex"], shards: {}, elements: ["water"], reach: [{type: "total_unleashed", amount: 1e14}], name: "Deluge",
-        description: `+${DELUGE_PERCENT_PER_DOUBLING}% ${realm_remnant_icon()} gain per 2× Essence unleashed this Cataclysm`,
+        description: `Gain more ${realm_remnant_icon()} based on Essence unleashed this Cataclysm`,
         get_current: () => `Currently ×${format_number(get_deluge_bonus(), 2)} ${realm_remnant_icon()} gain`},
     // each fed from another element's column, so their tubes cross. Borrowing brings in another element's Tribute,
     // so they're off in every Lord's realm (is_node_active)
@@ -89,10 +88,11 @@ const RESEARCH_NODES = [
         get_current: () => `Currently ×${format_number(get_merge_3_cooldown_multiplier(), 3)} rune Active cooldowns`},
     {id: "merge_4", requires: ["earth_3", "water_3"], shards: {}, elements: ["earth", "water"],
         reach: [{type: "minor_level", minor: "earth", amount: 5}, {type: "minor_level", minor: "water", amount: 5}], name: "Accumulation",
-        description: "Unleashed Essence's duration bonus also boosts Unleashed Essence gain at a reduced rate",
+        description: "Boosts Unleashed Essence based on Unleashed Essence duration",
         get_current: () => `Currently ×${format_number(get_merge_4_unleash_multiplier(), 2)} Unleashed Essence gain`},
-    {id: "apex_2", requires: ["merge_3", "merge_4"], shards: {fire: 35, earth: 35, air: 35, water: 35}, reach: [], name: "TBD",
-        description: "TBD"},
+    {id: "apex_2", requires: ["merge_3", "merge_4"], shards: {fire: 35, earth: 35, air: 35, water: 35}, reach: [], name: "Ascendancy",
+        description: "Each Elemental Shard gains a new effect",
+        get_current: () => "Currently:" + ALIGNMENTS.map(name => `<br>${elemental_shard_icon(name)} - ${get_ascendancy_shard_text(name)}`).join("")},
 ];
 
 const RESEARCH_COLOURS = {
@@ -103,7 +103,6 @@ const RESEARCH_COLOURS = {
     neutral: "rgb(168, 159, 207)",
 };
 
-// one element glows in its colour, two split left/right, anything else is neutral
 const get_node_elements = node => node.elements ?? Object.keys(node.shards);
 function get_node_colours(node) {
     const elements = get_node_elements(node);
@@ -178,17 +177,20 @@ const RESEARCH_NODES_BY_ID = Object.fromEntries(RESEARCH_NODES.map(node => [node
 // is_node_researched for the tree itself
 const is_node_on_in_realm = node => !node.is_off_in_realm && get_node_elements(node).includes(player.lord_realm);
 const is_node_active = id => is_node_researched(id) && (!player.lord_realm || is_node_on_in_realm(RESEARCH_NODES_BY_ID[id]));
-function get_wildfire_percent() {
-    const ms = player.fastest_cataclysm_ms;
-    if (ms === null) {
-        return 0;
-    }
-    const percent = WILDFIRE_PERCENT_PER_ORDER * Math.log10(10000 / Math.max(1, ms));
-    return Math.min(WILDFIRE_MAX_PERCENT, Math.max(0, percent));
-}
-const get_bedrock_bonus = () => 1 + get_unleash_seconds_left() / 3600 / BEDROCK_HOURS_PER_STEP * BEDROCK_PERCENT_PER_STEP / 100;
-const get_tempest_bonus = () => 1 + Math.log2(1 + player.cataclysm_rune_activations / TEMPEST_SCALE) * TEMPEST_PERCENT_PER_DOUBLING / 100;
-const get_deluge_bonus = () => 1 + Math.log2(1 + player.unleashed_this_cataclysm / DELUGE_SCALE) * DELUGE_PERCENT_PER_DOUBLING / 100;
+const get_wildfire_percent = () => 100 * Math.sqrt(get_effective_cataclysms() / WILDFIRE_FULL_CATACLYSMS);
+const get_bedrock_bonus = () => 1 + Math.pow(get_unleash_seconds_left() / 3600 / BEDROCK_HOURS_DIVISOR, BEDROCK_EXPONENT);
+const get_tempest_bonus = () => 1 + Math.pow(player.cataclysm_rune_activations / TEMPEST_ACTIVATIONS_DIVISOR, TEMPEST_EXPONENT);
+const get_deluge_bonus = () => 1 + Math.pow(Math.log2(1 + player.unleashed_this_cataclysm / DELUGE_SCALE) / DELUGE_DOUBLINGS_DIVISOR, DELUGE_EXPONENT);
+const ASCENDANCY_FIRE_UNLEASH_PERCENT = 2;
+const ASCENDANCY_EARTH_SHARDS_PER_LEVEL = 10;
+const ASCENDANCY_AIR_CRIT_PERCENT = 1;
+const ASCENDANCY_WATER_MINOR_EXP_PERCENT = 2;
+const get_ascendancy_unleash_percent = () => is_node_active("apex_2") ? ASCENDANCY_FIRE_UNLEASH_PERCENT * get_shard_count("fire") : 0;
+const get_ascendancy_unleash_multiplier = () => 1 + get_ascendancy_unleash_percent() / 100;
+const get_ascendancy_infusion_levels = () => is_node_active("apex_2") ? get_shard_count("earth") / ASCENDANCY_EARTH_SHARDS_PER_LEVEL : 0;
+const get_ascendancy_crit_chance = () => is_node_active("apex_2") ? ASCENDANCY_AIR_CRIT_PERCENT / 100 * get_shard_count("air") : 0;
+const get_ascendancy_minor_exp_percent = () => is_node_active("apex_2") ? ASCENDANCY_WATER_MINOR_EXP_PERCENT * get_shard_count("water") : 0;
+const get_ascendancy_minor_exp_multiplier = () => 1 + get_ascendancy_minor_exp_percent() / 100;
 const get_rune_level_product = () => ALIGNMENTS.reduce((product, name) => product * rune_level(name), 1);
 const get_extension_remnant_multiplier = () =>
     Math.pow(Math.log10(10 + get_rune_level_product() / EXTENSION_REMNANT_PRODUCT_SCALE), 2);
@@ -353,8 +355,9 @@ for (const layer of research_layers) {
             card.is_revealed = false;
             player.revealed_research = player.revealed_research.filter(id => id !== node.id);
         }
+        // no "Currently …" yet: it can read effects from scripts that load after this one, and the reveal redraws it
         if (!card.is_revealed) {
-            card.body_element.innerHTML = cipher_html(get_hint_reward_html(node, card.panel_cryptic_html) +
+            card.body_element.innerHTML = cipher_html(get_hint_reward_html(node, card.panel_cryptic_html, false) +
                 encrypt_html(get_node_requirements_html(node, false), get_node_dictionary(node)));
         }
         research_cards[node.id] = card;

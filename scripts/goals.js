@@ -39,7 +39,6 @@ const energy_produced_requirement = amount => ({
     get_progress_html: () => `Currently: ${format_number(player.energy_earned_this_cataclysm.floor())}`,
 });
 
-// a Knowledge node by its (row, place) index, as its box shows it
 const knowledge_requirement = (row, place) => ({
     get_html: () => `Unlock Knowledge (${row}, ${place})`,
     is_met: () => is_node_researched(research_layers[row][place].id),
@@ -65,15 +64,14 @@ const goals = {
         is_met: () => player.total_realm_remnants >= 1000,
         get_progress_html: () => `Currently: ${format_number(player.total_realm_remnants)}`,
     }),
-    // name, reward and unlock TBD
-    "go007": new Goal("TBD", "Knowledge", 1, () => {}, "TBD", null, null, knowledge_requirement(7, 0)),
+    "go007": new Goal("Era of Elemental Lords", "Knowledge", 1, () => {}, "CURRENT VERSION STATUS: COMPLETE", null, null, knowledge_requirement(7, 0)),
 }
 
 function get_goal_requirement_html(goal_data, variable_html = goal_data.variable) {
     return goal_data.requirement ? goal_data.requirement.get_html() : `${format_number(goal_data.value)} ${variable_html}`;
 }
 
-const NO_GOALS_LEFT_TEXT = "That is it for the current update";
+const NO_GOALS_LEFT_TEXT = "CURRENT VERSION STATUS: COMPLETE";
 
 function set_current_goal_text() {
     let new_name;

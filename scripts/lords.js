@@ -3,6 +3,7 @@
 const lords_button = document.getElementById("lords_button");
 const lords_grid_element = document.getElementById("lords_grid");
 const lords_switcher_element = document.getElementById("lords_switcher");
+const lords_dominion_hint_element = document.getElementById("lords_dominion_hint");
 
 const LORD_DIR = "assets/lords/";
 const LORD_SCENE_WIDTH = 680;
@@ -59,6 +60,13 @@ const LORD_DECRYPT_COSTS = [1000, 5000, 25000, 1e6, 1e8]; // by row; rows withou
 // a TBD requirement (also in challenges that only have their reward so far) has nothing to decrypt
 const get_lord_decrypt_cost = (name, index) =>
     LORD_CHALLENGES[name][index].get_requirement === TBD_LORD_CHALLENGE.get_requirement ? null : LORD_DECRYPT_COSTS[index] ?? null;
+// translated a tenth at a time, each for a tenth of the price: a fixed share of its characters (the same for everyone)
+const LORD_DECRYPT_STEPS = 10;
+const get_lord_decrypt_step_cost = (name, index) => {
+    const cost = get_lord_decrypt_cost(name, index);
+    return cost === null ? null : cost / LORD_DECRYPT_STEPS;
+};
+const get_lord_decrypt_step = (name, index) => player.lord_decrypt_steps[name][index] ?? 0;
 
 const LORD_CHALLENGES = Object.fromEntries(LORD_NAMES.map(name =>
     [name, Array.from({length: LORD_CHALLENGE_COUNT}, () => TBD_LORD_CHALLENGE)]));
@@ -237,7 +245,7 @@ LORD_CHALLENGES.air[0] = {
     },
 };
 
-const AIR_DOUBLING_CATACLYSMS = 5;
+const AIR_DOUBLING_CATACLYSMS = 6;
 
 // rune_activations is missing from older history entries, so those never count; > 0: 0 and 0 isn't a doubling
 const get_doubling_activations_run = () => get_rising_history_run((newer, older) =>
@@ -326,7 +334,7 @@ function record_full_unleash() {
 
 LORD_CHALLENGES.air[3] = {
     name: "Bellows",
-    get_requirement: () => `Unleash a full Core at 100% ${AIR_BELLOWS_UNLEASHES} times within ${AIR_BELLOWS_WINDOW_S}s in a ${alignment_small_icon("air")} Cataclysm`,
+    get_requirement: () => `Unleash a full Core at 100% ${AIR_BELLOWS_UNLEASHES} times within ${AIR_BELLOWS_WINDOW_S}s in an ${alignment_small_icon("air")} Cataclysm`,
     get_reward: () => "TBD",
     is_met: () => player.alignment === "air" && get_recent_full_unleashes() >= AIR_BELLOWS_UNLEASHES,
     get_progress: () => player.alignment === "air"
@@ -334,7 +342,6 @@ LORD_CHALLENGES.air[3] = {
         : realm_only_progress("air"),
 };
 
-// challenge 3 unlocks the Lord's offering: Remnants poured in give bonus levels of one infusion
 const OFFERING_CHALLENGE_INDEX = 2;
 const LORD_OFFERING_INFUSIONS = {fire: "recharge", earth: "empower", air: "quicken", water: "expand"};
 const OFFERING_POUR_PER_SEC = 0.1;
@@ -347,7 +354,6 @@ for (const name of LORD_NAMES) {
     };
 }
 
-// challenge 4 unlocks the element's Minor (minors.js)
 const MINOR_CHALLENGE_INDEX = 3;
 
 for (const name of LORD_NAMES) {
@@ -358,7 +364,6 @@ for (const name of LORD_NAMES) {
     };
 }
 
-// challenge 5: a Cataclysm into the Lord's realm, where only its element works (is_element_allowed), to reach its goal.
 const TRIBUTE_6_CHALLENGE_INDEX = 4;
 const LORD_REALM_NAMES = {fire: "Scorchland", earth: "Rockstead", air: "Skyfront", water: "Sunkenreach"};
 
@@ -368,53 +373,227 @@ for (const name of LORD_NAMES) {
         // under the Enter realm button; encrypted with the requirement
         get_realm_rules: () => `In ${LORD_REALM_NAMES[name]}: only ${rune_icon(name)} runes level up, ` +
             `and only ${alignment_small_icon(name)} Knowledge, Upgrades, Lord and Minor work`,
-        get_reward: () => "TBD",
+        get_reward: () => `Unlock ${alignment_small_icon(name)} LORD DOMINION`,
+        get reward_hint() { return get_dominion_effects(name).join("<br>"); }, // a getter: read once the cards are built
         has_realm_button: true,
     };
 }
 
-// each realm's own goal
 Object.assign(LORD_CHALLENGES.fire[TRIBUTE_6_CHALLENGE_INDEX], {
-    get_requirement: () => `Fill a full Core while in ${LORD_REALM_NAMES.fire}`,
+    get_requirement: () => `In ${LORD_REALM_NAMES.fire} - Fill a full Core.`,
     is_met: () => player.lord_realm === "fire" && player.core_fill >= get_core_capacity(),
     get_progress: () => player.lord_realm === "fire"
         ? `Currently: ${format_number(player.core_fill)}/${format_number(get_core_capacity())} Core Essence`
         : "Currently: not in this realm",
 });
 
-const ROCKSTEAD_CRYSTALS = 20e6;
+// counted in crystal_growth_monitor
+const ROCKSTEAD_DARK_GROWTHS = 5;
 
 Object.assign(LORD_CHALLENGES.earth[TRIBUTE_6_CHALLENGE_INDEX], {
-    get_requirement: () => `Reach ${format_number(ROCKSTEAD_CRYSTALS)} total crystals while in ${LORD_REALM_NAMES.earth}`,
-    is_met: () => player.lord_realm === "earth" && get_total_crystals() >= ROCKSTEAD_CRYSTALS,
+    get_requirement: () => `In ${LORD_REALM_NAMES.earth} - Grow ${ROCKSTEAD_DARK_GROWTHS} Crystalline Lattice crystals while your crystals recharge`,
+    is_met: () => player.lord_realm === "earth" && player.rockstead_dark_growths >= ROCKSTEAD_DARK_GROWTHS,
     get_progress: () => player.lord_realm === "earth"
-        ? `Currently: ${format_number(get_total_crystals())}/${format_number(ROCKSTEAD_CRYSTALS)} crystals`
+        ? `Currently: ${player.rockstead_dark_growths}/${ROCKSTEAD_DARK_GROWTHS}`
         : "Currently: not in this realm",
 });
 
-const SKYFRONT_CRITS = 1000;
+const SKYFRONT_CALM_S = 300;
+const is_engine_at_max_speed = () => generator_speed >= get_powered_max_speed() * 0.999;
 
 Object.assign(LORD_CHALLENGES.air[TRIBUTE_6_CHALLENGE_INDEX], {
-    get_requirement: () => `Get ${format_number(SKYFRONT_CRITS)} crits while in ${LORD_REALM_NAMES.air}`,
-    is_met: () => player.lord_realm === "air" && player.cataclysm_rune_crits >= SKYFRONT_CRITS,
+    get_requirement: () => `In ${LORD_REALM_NAMES.air} - Keep the Engine powered for ${SKYFRONT_CALM_S / 60} minutes without reaching max ticks/sec`,
+    tick: dt => {
+        if (player.lord_realm !== "air" || !is_generator_powered()) {
+            return;
+        }
+        player.skyfront_calm_s = is_engine_at_max_speed() ? 0 : player.skyfront_calm_s + dt / 1000;
+    },
+    is_met: () => player.lord_realm === "air" && player.skyfront_calm_s >= SKYFRONT_CALM_S,
     get_progress: () => player.lord_realm === "air"
-        ? `Currently: ${format_number(player.cataclysm_rune_crits)}/${format_number(SKYFRONT_CRITS)} crits`
+        ? `Currently: ${format_number(Math.floor(player.skyfront_calm_s))}/${SKYFRONT_CALM_S}s`
         : "Currently: not in this realm",
 });
 
+const SUNKENREACH_RUNS = 3;
+const SUNKENREACH_MIN_LEVEL = 60;
+
+// cataclysm() calls it before resetting lord_realm
+function record_sunkenreach_exit() {
+    if (player.lord_realm === "water") {
+        player.sunkenreach_exit_levels = [base_rune_level("water"), ...player.sunkenreach_exit_levels].slice(0, SUNKENREACH_RUNS);
+    }
+}
+
+function get_sunkenreach_tide_run() {
+    const levels = player.sunkenreach_exit_levels;
+    if (levels.length === 0 || levels[0] < SUNKENREACH_MIN_LEVEL) {
+        return 0;
+    }
+    let run = 0;
+    while (run < levels.length && levels[run] === levels[0]) {
+        run += 1;
+    }
+    return run;
+}
+
 Object.assign(LORD_CHALLENGES.water[TRIBUTE_6_CHALLENGE_INDEX], {
-    get_requirement: () => `Activate [${rune_icon("water")} ${LV200_LEVEL}] as your first rune while in ${LORD_REALM_NAMES.water}`,
-    is_met: () => player.lord_realm === "water" && player.first_rune_activation === water_reservoir_effect.id,
+    get_requirement: () => `Cataclysm ${LORD_REALM_NAMES.water} ${SUNKENREACH_RUNS} times in a row at the same ${rune_icon("water")} level (at least ${SUNKENREACH_MIN_LEVEL})`,
+    is_met: () => get_sunkenreach_tide_run() >= SUNKENREACH_RUNS,
     get_progress: () => {
-        if (player.lord_realm !== "water") {
-            return "Currently: not in this realm";
-        }
-        const first = player.first_rune_activation && get_rune_effect_by_id(player.first_rune_activation);
-        return first ? `Currently: failed, first was [${rune_icon(first.rune_name)} ${first.unlock_level}]` : "Currently: no rune activated yet";
+        const run = get_sunkenreach_tide_run();
+        const now = player.lord_realm === "water" ? `, now ${rune_icon("water")} ${format_number(base_rune_level("water"))}` : "";
+        return run > 0
+            ? `Currently: ${run} in a row at ${rune_icon("water")} ${format_number(player.sunkenreach_exit_levels[0])}${now}`
+            : `Currently: 0 in a row${now}`;
     },
 });
 
-// a Cataclysm like any other (it pays out), then the new run is the realm's
+// Dominion, challenge 5's reward: one Lord's stance at a time, none until picked. A switch waits out a shared
+// cooldown, which each Cataclysm clears. In a Lord's realm that realm's stance is forced (derived, not stored,
+// so leaving gives the old choice back)
+const DOMINION_SWITCH_COOLDOWN_S = 60;
+const DOMINION_RUNE_EXP_MULTIPLIER = 10;
+const FIRE_DOMINION_POUR_MULTIPLIER = 2;
+const FIRE_DOMINION_CORE_MULTIPLIER = 2;
+const FIRE_DOMINION_MINOR_EXP_MULTIPLIER = 3;
+const EARTH_DOMINION_UNLEASH_DURATION_MULTIPLIER = 2;
+const EARTH_DOMINION_LATTICE_SPEED = 3;
+const AIR_DOMINION_CRIT_MULTIPLIER = 1.5;
+const AIR_DOMINION_COOLDOWN_MULTIPLIER = 0.66;
+const WATER_DOMINION_EFFECT_MULTIPLIER = 1.33;
+const WATER_DOMINION_MINOR_EXP_MULTIPLIER = 2;
+
+function get_dominion_effects(name) {
+    const x = value => `×${format_number(value, Number.isInteger(value) ? 0 : 2)}`;
+    const exp = `${x(DOMINION_RUNE_EXP_MULTIPLIER)} ${rune_icon(name)} exp`;
+    return {
+        fire: [`${x(FIRE_DOMINION_POUR_MULTIPLIER)} Essence unleashed`, `${x(FIRE_DOMINION_CORE_MULTIPLIER)} Core Essence gain`, exp, `${x(FIRE_DOMINION_MINOR_EXP_MULTIPLIER)} Fire Minor exp`],
+        earth: [`${x(EARTH_DOMINION_UNLEASH_DURATION_MULTIPLIER)} Unleash duration`, `${x(EARTH_DOMINION_LATTICE_SPEED)} Lattice growth speed`, exp],
+        air: [`${x(AIR_DOMINION_CRIT_MULTIPLIER)} crit chance`, `${x(AIR_DOMINION_COOLDOWN_MULTIPLIER)} rune cooldowns`, exp],
+        water: [`${x(WATER_DOMINION_EFFECT_MULTIPLIER)} all ${rune_icon("water")} effects`, exp, `${x(WATER_DOMINION_MINOR_EXP_MULTIPLIER)} Water Minor exp`],
+    }[name];
+}
+
+const is_dominion_unlocked = name => is_lord_challenge_done(name, TRIBUTE_6_CHALLENGE_INDEX);
+const get_active_dominion = () => player.lord_realm
+    ? (is_dominion_unlocked(player.lord_realm) ? player.lord_realm : null)
+    : (player.dominion && is_dominion_unlocked(player.dominion) ? player.dominion : null);
+const has_dominion = name => get_active_dominion() === name;
+const get_dominion_ready_in_ms = () => Math.max(0, player.dominion_ready_at - now_ms());
+// no dots in a Lord's realm: nothing can be picked there
+const is_dominion_pick_pending = () => !player.lord_realm && player.dominion === null && LORD_NAMES.some(is_dominion_unlocked);
+const is_dominion_unseen = name => is_dominion_unlocked(name) && !player.seen_dominions.includes(name);
+const has_dominion_dot = name => !player.lord_realm && is_dominion_unseen(name);
+const has_unseen_dominion = () => LORD_NAMES.some(has_dominion_dot);
+
+function mark_dominion_seen(name) {
+    if (is_dominion_unseen(name)) {
+        player.seen_dominions.push(name);
+    }
+}
+const can_choose_dominion = name => is_dominion_unlocked(name) && !player.lord_realm && player.dominion !== name
+    && (player.dominion === null || get_dominion_ready_in_ms() === 0);
+
+function choose_dominion(name) {
+    if (!can_choose_dominion(name)) {
+        return;
+    }
+    if (player.dominion !== null) {
+        check_dominion_switch_feat();
+    }
+    if (has_feat("fe016")) {
+        reset_rune_cooldowns();
+    }
+    player.dominion = name;
+    player.dominion_ready_at = now_ms() + DOMINION_SWITCH_COOLDOWN_S * 1000;
+    flash_dominion_eyes(name);
+}
+
+const dominion_eyes_element = document.getElementById("dominion_eyes");
+// the layer starts under the fixed resource bar, which wraps to more rows on narrow screens
+const dominion_eyes_resource_bar = document.getElementById("resources_panel");
+new ResizeObserver(() => { dominion_eyes_element.style.top = `${dominion_eyes_resource_bar.getBoundingClientRect().bottom}px`; })
+    .observe(dominion_eyes_resource_bar);
+
+// the empty band above the drawing in its scene (get_lord_layer_html centres it), as a share of the scene's height
+function get_lord_box_top_share(name) {
+    const {size, box: [, , width, height]} = LORDS[name];
+    const scale = Math.min(LORD_SCENE_WIDTH / width, LORD_SCENE_HEIGHT / height) * size / 100;
+    return (LORD_SCENE_HEIGHT - height * scale) / 2 / LORD_SCENE_HEIGHT;
+}
+let dominion_eyes_shown = null;
+
+function build_dominion_eyes(name) {
+    if (name === dominion_eyes_shown) {
+        return;
+    }
+    dominion_eyes_shown = name;
+    dominion_eyes_element.innerHTML =
+        `<svg viewBox="0 0 ${LORD_SCENE_WIDTH} ${LORD_SCENE_HEIGHT}"><defs>${get_lord_filter_html(`dominion_eyes_${name}`, LORDS[name].tint)}</defs>` +
+        get_lord_layer_html(name, "eyes", `${name}_lord_eyes.svg`, `dominion_eyes_${name}`) + `</svg>`;
+    // fully revealed, as on a finished Lord card
+    dominion_eyes_element.querySelector(".lord_warp")?.setAttribute("scale", LORD_EDGE_WARP);
+    dominion_eyes_element.querySelector(".lord_blur")?.setAttribute("stdDeviation", LORD_BLUR);
+    dominion_eyes_element.style.setProperty("--eyes_colour", LORDS[name].tint[0]);
+    dominion_eyes_element.style.setProperty("--box_top", get_lord_box_top_share(name).toFixed(4));
+}
+
+const DOMINION_EYES_FLASH_MS = 1800; // style.css dominion_eyes_emerge
+let dominion_eyes_flash_timer = null;
+
+function flash_dominion_eyes(name) {
+    build_dominion_eyes(name);
+    dominion_eyes_element.classList.remove("is_flashing");
+    void dominion_eyes_element.offsetWidth; // restart the animation
+    dominion_eyes_element.classList.add("is_flashing");
+    // not animationend: a background tab may never fire it, and the flash layer sits over the page
+    clearTimeout(dominion_eyes_flash_timer);
+    dominion_eyes_flash_timer = setTimeout(() => dominion_eyes_element.classList.remove("is_flashing"), DOMINION_EYES_FLASH_MS);
+}
+
+const dominion_effect = (name, value) => has_dominion(name) ? value : 1;
+const get_dominion_rune_exp_multiplier = name => dominion_effect(name, DOMINION_RUNE_EXP_MULTIPLIER);
+const get_dominion_minor_exp_multiplier = name => name === "fire" ? dominion_effect("fire", FIRE_DOMINION_MINOR_EXP_MULTIPLIER)
+    : name === "water" ? dominion_effect("water", WATER_DOMINION_MINOR_EXP_MULTIPLIER) : 1;
+const get_fire_dominion_pour_multiplier = () => dominion_effect("fire", FIRE_DOMINION_POUR_MULTIPLIER);
+const get_fire_dominion_core_multiplier = () => dominion_effect("fire", FIRE_DOMINION_CORE_MULTIPLIER);
+const get_earth_dominion_unleash_duration_multiplier = () => dominion_effect("earth", EARTH_DOMINION_UNLEASH_DURATION_MULTIPLIER);
+const get_earth_dominion_lattice_speed = () => dominion_effect("earth", EARTH_DOMINION_LATTICE_SPEED);
+const get_air_dominion_crit_multiplier = () => dominion_effect("air", AIR_DOMINION_CRIT_MULTIPLIER);
+const get_air_dominion_cooldown_multiplier = () => dominion_effect("air", AIR_DOMINION_COOLDOWN_MULTIPLIER);
+const get_water_dominion_effect_multiplier = () => dominion_effect("water", WATER_DOMINION_EFFECT_MULTIPLIER);
+
+function get_dominion_hint_html() {
+    const ready_in_s = Math.ceil(get_dominion_ready_in_ms() / 1000);
+    const switching = player.lord_realm ? `Locked in ${LORD_REALM_NAMES[player.lord_realm]}`
+        : player.dominion !== null && ready_in_s > 0 ? `Switch cooldown: ${ready_in_s}s left` : `Switch cooldown: ${DOMINION_SWITCH_COOLDOWN_S}s`;
+    return `Only one DOMINION active at a time<br>${switching}`;
+}
+
+function render_dominion_button(name, button) {
+    const active = get_active_dominion();
+    const is_chosen = active === name;
+    button.classList.toggle("is_selected", is_chosen);
+    button.classList.toggle("is_unchosen", active !== null && !is_chosen);
+    button.classList.toggle("has_notification", has_dominion_dot(name));
+    button.disabled = !is_chosen && !can_choose_dominion(name);
+    button.classList.toggle("is_dimmed", button.disabled); // only while it really can't be picked
+    const cooldown_left = is_chosen || player.lord_realm ? 0 : get_dominion_ready_in_ms() / (DOMINION_SWITCH_COOLDOWN_S * 1000);
+    button.style.setProperty("--dominion_cooldown", cooldown_left.toFixed(3));
+}
+
+function create_dominion_button(name, label_html) {
+    const button = document.createElement("button");
+    button.className = `dominion_button core_${name}`; // the element's core colours, as on the Unleash button
+    button.innerHTML = `<svg class="dominion_orbit" aria-hidden="true"><rect width="100%" height="100%" pathLength="100"/></svg>` +
+        `<span class="dominion_label">${label_html}</span>` +
+        `<span class="hover_hint">${get_dominion_effects(name).join("<br>")}</span>`;
+    button.onclick = () => choose_dominion(name);
+    button.addEventListener("pointerenter", () => mark_dominion_seen(name)); // a tap on touch devices too
+    return button;
+}
+
 function enter_lord_realm(name) {
     if (!can_cataclysm() || is_cataclysm_anim_playing) {
         return;
@@ -430,7 +609,7 @@ function get_offering_infusion_levels(infusion_id) {
     return name ? get_offering_levels(name) : 0;
 }
 
-let held_offering = null; // the Lord being poured into
+let held_offering = null;
 
 // whole Remnants, at least 1 a tick, so the balance stays a whole number
 function offering_tick(dt) {
@@ -443,7 +622,17 @@ function offering_tick(dt) {
 }
 
 const is_lord_challenge_done = (name, index) => player.lord_challenges[name].includes(index);
-const is_lord_requirement_shown = (name, index) => is_lord_challenge_done(name, index) || player.lord_decrypted[name].includes(index);
+// saves from before seen_dominions: a pick already made counts as having seen them all
+player.seen_dominions ??= player.dominion === null ? [] : LORD_NAMES.filter(is_dominion_unlocked);
+// saves from before translation steps: a bought translation is all of them
+for (const name of LORD_NAMES) {
+    for (const index of player.lord_decrypted[name]) {
+        player.lord_decrypt_steps[name][index] = LORD_DECRYPT_STEPS;
+    }
+    player.lord_decrypted[name] = [];
+}
+const is_lord_requirement_shown = (name, index) => is_lord_challenge_done(name, index) || get_lord_decrypt_step(name, index) >= LORD_DECRYPT_STEPS;
+const get_lord_shown_step = (name, index) => is_lord_challenge_done(name, index) ? LORD_DECRYPT_STEPS : get_lord_decrypt_step(name, index);
 
 function lords_tick(dt) {
     if (!player.unlocked_goals.includes("go006")) {
@@ -462,6 +651,9 @@ function lords_tick(dt) {
             challenge.tick?.(dt);
             if (challenge.is_met()) {
                 player.lord_challenges[name].push(index);
+                if (get_lord_decrypt_cost(name, index) !== null && get_lord_decrypt_step(name, index) <= SAW_ALL_OVER_MAX_TRANSLATIONS) {
+                    award_feat("fe018");
+                }
                 if (player.tracked_lord_challenge === `${name}:${index}`) {
                     player.tracked_lord_challenge = null;
                 }
@@ -472,13 +664,21 @@ function lords_tick(dt) {
 }
 
 function decrypt_lord_challenge(name, index) {
-    const cost = get_lord_decrypt_cost(name, index);
+    const cost = get_lord_decrypt_step_cost(name, index);
     if (cost === null || is_lord_requirement_shown(name, index) || player.realm_remnants < cost) {
         return;
     }
     player.realm_remnants -= cost;
-    player.lord_decrypted[name].push(index);
+    player.lord_decrypt_steps[name][index] = get_lord_decrypt_step(name, index) + 1;
 }
+
+// a challenge text's cryptic form and its fixed reveal order, then the html shown at a step
+function make_lord_cipher(plain, name, seed) {
+    const cryptic = encrypt_keeping_numbers(plain, name);
+    return {plain, cryptic, order: get_reveal_order(plain, cryptic, seed)};
+}
+const get_lord_cipher_text = (cipher, step) =>
+    reveal_partial(cipher.plain, cipher.cryptic, cipher.order, get_revealed_count(step, cipher.order.length, LORD_DECRYPT_STEPS));
 
 // encrypt_html keeps the length, so numbers can be put back by index
 function encrypt_keeping_numbers(html, dictionary) {
@@ -519,14 +719,20 @@ function get_lord_filter_html(id, tint) {
         `<feMerge><feMergeNode in="glow"/><feMergeNode in="sharp"/></feMerge></filter>`;
 }
 
-// overlay_html: laid over the foot of the picture
-function get_lord_scene_html(name, overlay_html) {
-    const {size, box: [x, y, width, height], tint} = LORDS[name];
+// a drawing of the Lord's page placed in the scene, under filter_id
+function get_lord_layer_html(name, part, file, filter_id) {
+    const {size, box: [x, y, width, height]} = LORDS[name];
     const scale = Math.min(LORD_SCENE_WIDTH / width, LORD_SCENE_HEIGHT / height) * size / 100;
     const placed = `x="${(LORD_SCENE_WIDTH - width * scale) / 2}" y="${(LORD_SCENE_HEIGHT - height * scale) / 2}" ` +
         `width="${width * scale}" height="${height * scale}" viewBox="${x} ${y} ${width} ${height}"`;
-    const layer = (part, file) => `<g class="lord_layer_${part}" filter="url(#lord_${name}_${part})"><svg ${placed}>` +
+    return `<g class="lord_layer_${part}" filter="url(#${filter_id})"><svg ${placed}>` +
         `<image href="${LORD_DIR}${file}" width="${LORD_PAGE_WIDTH}" height="${LORD_PAGE_HEIGHT}"/></svg></g>`;
+}
+
+// overlay_html: laid over the foot of the picture
+function get_lord_scene_html(name, overlay_html) {
+    const {tint} = LORDS[name];
+    const layer = (part, file) => get_lord_layer_html(name, part, file, `lord_${name}_${part}`);
     // which patch of the fog lights the glow, different per lord, as for the Knowledge nodes
     const index = LORD_NAMES.indexOf(name);
     const fog_offset = `${(index * 173) % 600}px ${(index * 311) % 600}px`;
@@ -576,9 +782,11 @@ function tween_lord_reveal(card, to) {
     requestAnimationFrame(step);
 }
 
+// "name:index:step": each next step is news again
 const get_affordable_lord_translations = () => LORD_NAMES.flatMap(name => LORD_CHALLENGES[name].flatMap((_, index) => {
-    const cost = get_lord_decrypt_cost(name, index);
-    return cost !== null && !is_lord_requirement_shown(name, index) && player.realm_remnants >= cost ? [`${name}:${index}`] : [];
+    const cost = get_lord_decrypt_step_cost(name, index);
+    return cost !== null && !is_lord_requirement_shown(name, index) && player.realm_remnants >= cost
+        ? [`${name}:${index}:${get_lord_decrypt_step(name, index)}`] : [];
 }));
 const get_lord_challenge_name = (name, index) => LORD_CHALLENGES[name][index].name ?? `Challenge ${index + 1}`;
 const has_unseen_lord_challenge = name => player.lord_challenges[name].some(index => !player.lord_seen_challenges[name].includes(index));
@@ -606,6 +814,7 @@ function build_lord_cards() {
         }
         const infusion_name = INFUSIONS[LORD_OFFERING_INFUSIONS[name]].name;
         element.innerHTML = get_lord_scene_html(name,
+            `<div class="lord_dominion" hidden></div>` +
             `<div class="lord_offering" hidden><p class="lord_offering_text lord_offered"></p>` +
             `<button class="lord_offering_button">OFFER ${realm_remnant_icon()}` +
             `<span class="hover_hint">Hold to pour ${OFFERING_POUR_PER_SEC * 100}% of your ${realm_remnant_icon()} per second<br>` +
@@ -620,7 +829,7 @@ function build_lord_cards() {
                     `<p class="research_reward_description lord_realm_rules"></p>` : "") +
                 `<p class="research_reward_description lord_requirement"></p>` +
                 `<p class="research_reward_current"></p>` +
-                (get_lord_decrypt_cost(name, index) === null ? "" : `<button class="lord_decrypt_button">Translate: ${realm_remnant_amount(format_number(get_lord_decrypt_cost(name, index)))}</button>`) +
+                (get_lord_decrypt_cost(name, index) === null ? "" : `<button class="lord_decrypt_button"></button>`) +
                 `<p class="lord_reward">Reward: <span class="lord_reward_value"></span>` +
                 (challenge.reward_hint ? `<span class="hover_hint">${challenge.reward_hint}</span>` : "") + `</p>` +
                 `</div>`).join("") +
@@ -630,7 +839,7 @@ function build_lord_cards() {
             const plain = LORD_CHALLENGES[name][index].get_requirement();
             const button = panel.querySelector(".lord_decrypt_button:not(.lord_realm_button)");
             if (button) {
-                button.onclick = () => decrypt_lord_challenge(name, index);
+                set_buy_button(button, () => decrypt_lord_challenge(name, index));
             }
             const track_button = panel.querySelector(".lord_track_button");
             track_button.onclick = () => {
@@ -672,12 +881,10 @@ function build_lord_cards() {
                 button,
                 track_button,
                 realm_button,
-                plain,
-                cryptic: encrypt_keeping_numbers(plain, name),
+                cipher: make_lord_cipher(plain, name, `${name}:${index}`),
                 rules_element: panel.querySelector(".lord_realm_rules"),
-                rules_plain: LORD_CHALLENGES[name][index].get_realm_rules?.() ?? "",
-                rules_cryptic: encrypt_keeping_numbers(LORD_CHALLENGES[name][index].get_realm_rules?.() ?? "", name),
-                is_shown: null,
+                rules_cipher: make_lord_cipher(LORD_CHALLENGES[name][index].get_realm_rules?.() ?? "", name, `${name}:${index}:rules`),
+                step_shown: null,
                 is_done_shown,
             };
         });
@@ -694,9 +901,14 @@ function build_lord_cards() {
         switch_button.innerHTML = alignment_small_icon(name);
         switch_button.onclick = () => select_lord(name);
         lords_switcher_element.appendChild(switch_button);
+        const dominion_element = element.querySelector(".lord_dominion");
+        const dominion_button = create_dominion_button(name, `<img class="dominion_crown" src="assets/icons/${name}_crown.svg" alt="">DOMINION`);
+        dominion_element.appendChild(dominion_button);
         lord_cards[name] = {
             element,
             switch_button,
+            dominion_element,
+            dominion_button,
             body_layer: element.querySelector(".lord_layer_body"),
             eyes_layer: element.querySelector(".lord_layer_eyes"),
             offering_element: element.querySelector(".lord_offering"),
@@ -733,13 +945,18 @@ function lords_render() {
     const affordable = get_affordable_lord_translations();
     player.seen_affordable_lord_translations = is_open ? affordable : player.seen_affordable_lord_translations.filter(key => affordable.includes(key));
     const has_new_affordable = affordable.some(key => !player.seen_affordable_lord_translations.includes(key));
-    lords_button.classList.toggle("has_notification", !is_open && (LORD_NAMES.some(has_unseen_lord_challenge) || has_new_affordable));
+    lords_button.classList.toggle("has_notification", !is_open && (LORD_NAMES.some(has_unseen_lord_challenge) || has_new_affordable
+        || is_dominion_pick_pending() || has_unseen_dominion()));
     render_tracked_lord_challenge();
     if (!is_open) {
         lords_opened_at = null;
         return;
     }
     lords_opened_at ??= performance.now();
+    lords_dominion_hint_element.hidden = !LORD_NAMES.some(is_dominion_unlocked);
+    if (!lords_dominion_hint_element.hidden) {
+        set_html_if_changed(lords_dominion_hint_element, get_dominion_hint_html());
+    }
     if (!lord_cards[selected_lord]) {
         build_lord_cards();
     }
@@ -764,6 +981,10 @@ function lords_render() {
             render_lord_challenge(name, index, state);
         });
         render_lord_offering(name, lord_cards[name]);
+        lord_cards[name].dominion_element.hidden = !is_dominion_unlocked(name);
+        if (!lord_cards[name].dominion_element.hidden) {
+            render_dominion_button(name, lord_cards[name].dominion_button);
+        }
     }
 }
 
@@ -786,15 +1007,17 @@ function render_tracked_lord_challenge() {
     const index = Number(index_text);
     const challenge = LORD_CHALLENGES[name][index];
     const is_shown = is_lord_requirement_shown(name, index);
+    const step = get_lord_shown_step(name, index);
     if (tracked_challenge_shown?.key !== key) {
-        const plain = challenge.get_requirement();
-        tracked_challenge_shown = {key, plain, cryptic: encrypt_keeping_numbers(plain, name), is_shown};
+        tracked_challenge_shown = {key, cipher: make_lord_cipher(challenge.get_requirement(), name, `${name}:${index}`), step};
         set_html_if_changed(tracked_challenge_title_element, `${alignment_small_icon(name)} ${get_lord_challenge_name(name, index)}`);
-        tracked_challenge_requirement_element.innerHTML = is_shown ? plain : cipher_html(tracked_challenge_shown.cryptic);
+        tracked_challenge_requirement_element.innerHTML = is_shown ? tracked_challenge_shown.cipher.plain
+            : cipher_html(get_lord_cipher_text(tracked_challenge_shown.cipher, step));
     }
-    else if (is_shown && !tracked_challenge_shown.is_shown) {
-        tracked_challenge_shown.is_shown = true;
-        show_decrypted(tracked_challenge_requirement_element, tracked_challenge_shown.cryptic, tracked_challenge_shown.plain);
+    else if (step !== tracked_challenge_shown.step) {
+        const {cipher} = tracked_challenge_shown;
+        show_decrypted(tracked_challenge_requirement_element, get_lord_cipher_text(cipher, tracked_challenge_shown.step), get_lord_cipher_text(cipher, step));
+        tracked_challenge_shown.step = step;
     }
     const progress = is_shown && !is_lord_challenge_done(name, index) && challenge.get_progress ? challenge.get_progress() : "";
     set_html_if_changed(tracked_challenge_progress_element, progress);
@@ -816,26 +1039,30 @@ function render_lord_offering(name, card) {
 function render_lord_challenge(name, index, state) {
     const challenge = LORD_CHALLENGES[name][index];
     const is_done = state.is_done_shown;
-    const is_shown = is_done || player.lord_decrypted[name].includes(index);
-    if (is_shown !== state.is_shown) {
-        // the realm rules (challenge 5) decrypt along with the requirement
-        const parts = [[state.requirement_element, state.plain, state.cryptic]];
+    const step = is_done ? LORD_DECRYPT_STEPS : get_lord_decrypt_step(name, index);
+    const is_shown = step >= LORD_DECRYPT_STEPS;
+    if (step !== state.step_shown) {
+        // the realm rules (challenge 5) decrypt along with the requirement; a new step flips only its own characters
+        const parts = [[state.requirement_element, state.cipher]];
         if (state.rules_element) {
-            parts.push([state.rules_element, state.rules_plain, state.rules_cryptic]);
+            parts.push([state.rules_element, state.rules_cipher]);
         }
-        for (const [element, plain, cryptic] of parts) {
-            if (is_shown && state.is_shown === false) {
-                show_decrypted(element, cryptic, plain);
+        for (const [element, cipher] of parts) {
+            const text = get_lord_cipher_text(cipher, step);
+            if (state.step_shown === null) {
+                element.innerHTML = is_shown ? cipher.plain : cipher_html(text);
             }
             else {
-                element.innerHTML = is_shown ? plain : cipher_html(cryptic);
+                show_decrypted(element, get_lord_cipher_text(cipher, state.step_shown), text);
             }
         }
-        state.is_shown = is_shown;
+        state.step_shown = step;
     }
     if (state.button) {
         state.button.hidden = is_shown;
-        state.button.disabled = player.realm_remnants < get_lord_decrypt_cost(name, index);
+        const cost = get_lord_decrypt_step_cost(name, index);
+        set_html_if_changed(state.button, `Translate ${step + 1}/${LORD_DECRYPT_STEPS}: ${realm_remnant_amount(format_number(cost))}`);
+        state.button.disabled = player.realm_remnants < cost;
     }
     const is_tracked = player.tracked_lord_challenge === `${name}:${index}`;
     state.track_button.hidden = is_done;

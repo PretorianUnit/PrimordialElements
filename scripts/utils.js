@@ -258,9 +258,10 @@ function format_seconds(seconds) {
 
 const capitalize = text => text[0].toUpperCase() + text.slice(1);
 
-// phones and tablets: no right-click, so those actions get small corner buttons instead
-// both checks: some desktop browsers (embedded previews) report no hover despite having a mouse and no touch screen
-const is_touch_device = navigator.maxTouchPoints > 0 && matchMedia("(hover: none) and (pointer: coarse)").matches;
+// phones and tablets: no right-click, so those actions get small corner buttons instead. Any coarse pointer counts,
+// even beside a mouse (hybrids, DevTools' touch emulation). Both checks: some desktop browsers (embedded previews)
+// report no hover despite having a mouse and no touch screen
+const is_touch_device = navigator.maxTouchPoints > 0 && matchMedia("(any-pointer: coarse)").matches;
 
 // a small button inside a holdable element: pressing it mustn't count as holding the element
 function create_corner_button(class_name, text, on_press) {
@@ -527,7 +528,14 @@ function get_text_indexes(html) {
     return indexes;
 }
 
+// a new call on the same element cancels the running one and carries on from what it shows, so repeats don't flicker
 function show_decrypted(object, start_text, decrypted_text, text_replace_time=2000){
+    const is_running = Boolean(object.decrypt_timers?.length);
+    object.decrypt_timers?.forEach(clearTimeout);
+    object.decrypt_timers = [];
+    if (is_running && object.decrypt_shown_text?.length === decrypted_text.length) {
+        start_text = object.decrypt_shown_text;
+    }
     if (start_text.length !== decrypted_text.length) {
         object.innerHTML = decrypted_text;
         return;
@@ -538,9 +546,16 @@ function show_decrypted(object, start_text, decrypted_text, text_replace_time=20
     let current_text = start_text;
     let delay = 0;
 
-    shuffled_indexes.forEach(index => {
+    shuffled_indexes.forEach((index, n) => {
         current_text = setCharAt(current_text, index, decrypted_text[index]);
-        setTimeout(function (new_text) {object.innerHTML = cipher_html(new_text)}, delay, current_text);
+        const is_last = n === shuffled_indexes.length - 1;
+        object.decrypt_timers.push(setTimeout(function (new_text) {
+            object.innerHTML = cipher_html(new_text);
+            object.decrypt_shown_text = new_text;
+            if (is_last) {
+                object.decrypt_timers = [];
+            }
+        }, delay, current_text));
         delay += step_delay;
     })
 }
@@ -558,6 +573,44 @@ function make_progress_decrypter(html, dictionary = "default") {
         }
         return cipher_html(characters.join(""));
     };
+}
+
+// a repeatable random sequence for a string seed (FNV-1a into mulberry32): the same for every player
+function seeded_random(seed) {
+    let state = 2166136261;
+    for (let i = 0; i < seed.length; i++) {
+        state = Math.imul(state ^ seed.charCodeAt(i), 16777619);
+    }
+    return () => {
+        state = (state + 0x6D2B79F5) | 0;
+        let t = Math.imul(state ^ (state >>> 15), 1 | state);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+}
+
+// the encrypted positions of cryptic (not tags, spaces or kept digits), in a fixed shuffled order for this seed
+function get_reveal_order(plain, cryptic, seed) {
+    const order = get_text_indexes(plain).filter(i => cryptic[i] !== plain[i]);
+    const random = seeded_random(seed);
+    for (let i = order.length - 1; i > 0; i--) {
+        const j = Math.floor(random() * (i + 1));
+        [order[i], order[j]] = [order[j], order[i]];
+    }
+    return order;
+}
+
+// of `parts` steps, how many characters `step` of them reveal: down on odd steps, up on even, all of them on the last
+const get_revealed_count = (step, total, parts) => step >= parts ? total
+    : step % 2 ? Math.floor(step * total / parts) : Math.ceil(step * total / parts);
+
+// cryptic with the first count positions of order put back from plain
+function reveal_partial(plain, cryptic, order, count) {
+    const characters = cryptic.split("");
+    for (let n = 0; n < count; n++) {
+        characters[order[n]] = plain[order[n]];
+    }
+    return characters.join("");
 }
 
 // same length as html, tags kept, so show_decrypted can animate it back

@@ -25,27 +25,42 @@ const SHARD_BONUS_TEXTS = {
     water: {per: WATER_SHARD_PERCENT_PER, unit: "%", label: "max Core Essence"},
 };
 
+// Ascendancy's; research.js loads later, so only read at render
+const ASCENDANCY_SHARD_BONUSES = {
+    fire: {get_value: () => `${format_number(get_ascendancy_unleash_percent())}%`, formula: () => `× ${ASCENDANCY_FIRE_UNLEASH_PERCENT}%`, label: "Essence unleashed"},
+    earth: {get_value: () => format_number(get_ascendancy_infusion_levels(), 1), formula: () => `/ ${ASCENDANCY_EARTH_SHARDS_PER_LEVEL}`, label: "infusion levels"},
+    air: {get_value: () => `${format_number(get_ascendancy_crit_chance() * 100)}%`, formula: () => `× ${ASCENDANCY_AIR_CRIT_PERCENT}%`, label: "crit chance"},
+    water: {get_value: () => `${format_number(get_ascendancy_minor_exp_percent())}%`, formula: () => `× ${ASCENDANCY_WATER_MINOR_EXP_PERCENT}%`, label: "Minor exp"},
+};
+const get_ascendancy_shard_text = name => `+${ASCENDANCY_SHARD_BONUSES[name].get_value()} ${ASCENDANCY_SHARD_BONUSES[name].label}`;
+const get_ascendancy_shard_formula = name => `${elemental_shard_icon(name)} ${ASCENDANCY_SHARD_BONUSES[name].formula()}`;
+
 function get_shard_bonus_text_html(name) {
     const bonus = SHARD_BONUS_TEXTS[name];
-    return `${elemental_shard_icon(name)}: +${bonus.per * get_shard_count(name)}${bonus.unit} ${bonus.label}, ×${format_number(get_shard_rune_exp_multiplier(name), 2)} ${rune_icon(name)} exp`;
+    const ascendancy = is_node_active("apex_2") ? `, ${get_ascendancy_shard_text(name)}` : "";
+    return `${elemental_shard_icon(name)}: +${bonus.per * get_shard_count(name)}${bonus.unit} ${bonus.label}, ×${format_number(get_shard_rune_exp_multiplier(name), 2)} ${rune_icon(name)} exp${ascendancy}`;
 }
 
 function get_shard_bonus_bracket_html(name) {
     const bonus = SHARD_BONUS_TEXTS[name];
-    return `[${elemental_shard_icon(name)} × ${bonus.per}${bonus.unit}, ${SHARD_RUNE_EXP_BASE}^${elemental_shard_icon(name)}]`;
+    const icon = elemental_shard_icon(name);
+    const ascendancy = is_node_active("apex_2") ? `, ${get_ascendancy_shard_formula(name)}` : "";
+    return `[${icon} × ${bonus.per}${bonus.unit}, ${SHARD_RUNE_EXP_BASE}^${icon}${ascendancy}]`;
 }
 
-// top bar popup: one effect per line, each with its own formula
 function get_shard_bonus_html(name) {
     const bonus = SHARD_BONUS_TEXTS[name];
     const icon = elemental_shard_icon(name);
-    return `${icon}: +${bonus.per * get_shard_count(name)}${bonus.unit} ${bonus.label} [${icon} × ${bonus.per}${bonus.unit}]`
-        + `<br>×${format_number(get_shard_rune_exp_multiplier(name), 2)} ${rune_icon(name)} exp [${SHARD_RUNE_EXP_BASE}^${icon}]`;
+    return `+${bonus.per * get_shard_count(name)}${bonus.unit} ${bonus.label} [${icon} × ${bonus.per}${bonus.unit}]`
+        + `<br>×${format_number(get_shard_rune_exp_multiplier(name), 2)} ${rune_icon(name)} exp [${SHARD_RUNE_EXP_BASE}^${icon}]`
+        + (is_node_active("apex_2") ? `<br>${get_ascendancy_shard_text(name)} [${get_ascendancy_shard_formula(name)}]` : "");
 }
 
 function get_shard_scaling_html(name) {
     const bonus = SHARD_BONUS_TEXTS[name];
-    return `+${bonus.per} × ${elemental_shard_icon(name)}${bonus.unit} ${bonus.label}, ×${SHARD_RUNE_EXP_BASE}^${elemental_shard_icon(name)} ${rune_icon(name)} exp`;
+    const icon = elemental_shard_icon(name);
+    const ascendancy = is_node_active("apex_2") ? `, +${get_ascendancy_shard_formula(name)} ${ASCENDANCY_SHARD_BONUSES[name].label}` : "";
+    return `+${bonus.per} × ${icon}${bonus.unit} ${bonus.label}, ×${SHARD_RUNE_EXP_BASE}^${icon} ${rune_icon(name)} exp${ascendancy}`;
 }
 
 let last_shard_bonus_html = null;

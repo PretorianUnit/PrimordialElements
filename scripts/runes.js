@@ -3,7 +3,7 @@
 const runes_button = document.getElementById("runes_button");
 
 class RuneEffect {
-    // activatable: {duration_s = 0, cooldown_s: number | (level) => number, on_activate?, is_primed?}
+    // activatable: {duration_s = 0, cooldown_s: number | (level) => number, on_activate?, is_primed?, can_crit = true}
     constructor(id, rune_name, unlock_level, get_text, activatable = null, get_short_text = null) {
         this.id = id;
         this.rune_name = rune_name;
@@ -54,7 +54,8 @@ class RuneEffect {
     get_cooldown_s() {
         const cooldown = this.activatable.cooldown_s;
         const base = typeof cooldown === "function" ? cooldown(this.get_formula_level()) : cooldown;
-        return base * get_tribute_3_cooldown_multiplier() * get_lord_cooldown_multiplier(this.rune_name) * get_merge_3_cooldown_multiplier();
+        return base * get_tribute_3_cooldown_multiplier() * get_lord_cooldown_multiplier(this.rune_name) * get_merge_3_cooldown_multiplier()
+            * get_air_dominion_cooldown_multiplier();
     }
 
     is_primed() {
@@ -73,14 +74,15 @@ class RuneEffect {
         if (this.rune_name !== "water") {
             player.has_cast_non_water_this_cataclysm = true;
         }
-        player.first_rune_activation ??= this.id; // Sunkenreach
         const now = now_ms();
         const is_timed = (this.activatable.duration_s ?? 0) > 0;
-        let casts = roll_activation_casts(); // a crit counts as that many activations everywhere
-        if (is_fire_first_crit_ready(this)) {
-            casts = Math.max(casts, 2);
+        const is_fire_first = is_fire_first_crit_ready(this);
+        if (is_fire_first) {
             player.fire_first_crits_spent.push(this.id);
         }
+        // a crit counts as that many activations everywhere
+        const casts = this.activatable.can_crit === false ? 1
+            : roll_activation_casts((is_fire_first ? FIRE_FIRST_CRIT_CHANCE : 0) + take_fire_spark_crit_chance(this));
         add_minor_exp("air", AIR_ACTIVATION_EXP * casts);
         const active_until = now + (this.activatable.duration_s ?? 0) * 1000;
         // the cooldown starts once the effect ends; a primed one starts it when used (start_cooldown)
@@ -134,21 +136,21 @@ const rune_level = name => player.runes[name].level;
 const base_rune_level = rune_level; // the earned level; once could differ from rune_level
 
 const LORD_COOLDOWN_MULTIPLIER = 0.5;
-// Lords fire 1, fire rune Actives only
 const get_lord_cooldown_multiplier = rune_name => rune_name === "fire" && has_lord_reward("fire", 0) ? LORD_COOLDOWN_MULTIPLIER : 1;
 
 const LV30_LEVEL = 30;
 const LV30_MULTIPLIER = 3;
 const get_lv30_multiplier = rune_name => player.runes[rune_name].level >= LV30_LEVEL ? LV30_MULTIPLIER * get_rune_effect_multiplier(rune_name) : 1;
-// 1 cast, plus one per whole 100% of the Air Minor's chance and maybe one more for the rest
-function roll_activation_casts() {
-    const chance = get_air_minor_double_cast_percent() / 100;
+const get_rune_crit_chance = () => get_air_minor_double_cast_percent() / 100 * get_air_dominion_crit_multiplier()
+    * get_air_surge_crit_multiplier() + get_ascendancy_crit_chance();
+// extra_chance: added after the multipliers (Fire Minor lvl 5's first activation)
+function roll_activation_casts(extra_chance = 0) {
+    const chance = get_rune_crit_chance() + extra_chance;
     return 1 + Math.floor(chance) + (Math.random() < chance % 1 ? 1 : 0);
 }
 
-// every fire effect with a number is × the Fire Minor's, every water one × the Water Minor's Lv 10
 const get_rune_effect_multiplier = rune_name => rune_name === "fire" ? get_fire_minor_effect_multiplier()
-    : rune_name === "water" ? get_water_minor_effect_multiplier() : 1;
+    : rune_name === "water" ? get_water_minor_effect_multiplier() * get_water_dominion_effect_multiplier() * get_water_undertow_multiplier() : 1;
 // "[formula]", or "[(formula) × factor × …]" listing each factor above 1
 const factor_bracket = (formula, factors) => {
     const shown = factors.filter(factor => factor > 1);
@@ -159,11 +161,15 @@ const lv1_formula = (rune_name, formula) => factor_bracket(formula, [get_lv30_mu
 
 const get_air_feed_per_sec = L => AIR_LV1_EFFECT_PER_SHARD * player.empty_shards + AIR_LV1_EFFECT_K * L;
 
-// every exp gain goes through add_progress, which applies this; new per-rune exp buffs belong here only
+// the same for every rune: what "When held" and Afterburn show
+const get_global_rune_exp_multiplier = () => get_runic_expansion_multiplier() * get_stone_carving_multiplier() * get_smelting_multiplier()
+    * get_learn_1_exp_multiplier() * get_learn_4_exp_multiplier() * get_tailwind_exp_multiplier() * get_focus_exp_multiplier()
+    * get_research_unleash_exp_multiplier() * get_water_minor_rune_exp_multiplier();
+
+// every exp gain goes through add_progress, which applies this; new exp buffs belong here or in the global one only
 function get_rune_exp_multiplier(rune_name) {
-    return get_earth_focus_exp_multiplier(rune_name) * get_tribute_exp_multiplier(rune_name) * get_runic_expansion_multiplier() * get_feat_exp_multiplier(rune_name) * get_stone_carving_multiplier() * get_smelting_multiplier()
-        * get_learn_1_exp_multiplier() * get_tailwind_exp_multiplier() * get_focus_exp_multiplier()
-        * get_research_unleash_exp_multiplier() * get_shard_rune_exp_multiplier(rune_name) * get_water_minor_rune_exp_multiplier();
+    return get_global_rune_exp_multiplier() * get_earth_focus_exp_multiplier(rune_name) * get_tribute_exp_multiplier(rune_name)
+        * get_feat_exp_multiplier(rune_name) * get_shard_rune_exp_multiplier(rune_name) * get_dominion_rune_exp_multiplier(rune_name);
 }
 
 function get_rune_exp_value(base, rune_name, factors = []) {
@@ -211,7 +217,7 @@ const air_feed_effect = new RuneEffect("air_1", "air", 1,
         return `${exp} exp/sec to ${rune_icon(get_air_target())}${get_air_next_text()}${active}`;
     },
     {duration_s: AIR_FORCE_DURATION_S, cooldown_s: AIR_FORCE_COOLDOWN_S, is_available: () => has_lord_reward("air", 0),
-        on_activate: hold_air_switch_for_force, group_precedence: 3},
+        on_activate: hold_air_switch_for_force, group_precedence: 3, can_crit: false},
     L => `+${format_number(get_rune_exp_value(get_air_feed_per_sec(L), get_air_target()), 1)} exp/sec to ${rune_icon(get_air_target())}${get_air_next_text()}`);
 
 // while forced: what the target turns into when the force ends, if that's a change
@@ -248,8 +254,12 @@ const air_skip_cooldown_effect = new RuneEffect("air_5", "air", 5,
 
 // while a crit runs: "+value%" × its casts, in the crit colour
 function crit_percent(effect, percent) {
+    return crit_value(effect, percent, 0, "%");
+}
+
+function crit_value(effect, value, digits = 0, suffix = "") {
     const power = effect.get_power();
-    const text = `+${format_number(percent * power)}%`;
+    const text = `+${format_number(value * power, digits)}${suffix}`;
     return power > 1 ? `<span class="rune_crit_value rune_crit_${effect.rune_name}">${text}</span>` : text;
 }
 
@@ -260,8 +270,9 @@ const fire_boost_effect = new RuneEffect("fire_1", "fire", 1,
 
 const fire_afterburn_effect = new RuneEffect("fire_5", "fire", 5,
     () => {
-        const bracket = effect_bracket("fire", `0.25 × ${shard_icon()} + 0.15 × ${rune_icon("fire")}`);
-        return `+${format_number(get_afterburn_per_sec(), 2)} ${bracket} exp/sec to ALL runes`;
+        const global = get_global_rune_exp_multiplier();
+        const bracket = factor_bracket(`0.25 × ${shard_icon()} + 0.15 × ${rune_icon("fire")}`, [get_rune_effect_multiplier("fire"), global]);
+        return `+${format_number(get_afterburn_per_sec() * global, 2)} ${bracket} exp/sec to ALL runes`;
     });
 
 const water_ebb_effect = new RuneEffect("water_1", "water", 1,
@@ -274,6 +285,7 @@ const water_surge_effect = new RuneEffect("water_5", "water", 5,
     {
         cooldown_s: WATER_SURGE_COOLDOWN_S,
         group_precedence: 1,
+        holds_width_while: is_air_forced, // the [next] part drops out while Air 1's Active runs
         on_activate: () => {
             all_runes[get_air_target()].add_progress(get_water_surge_amount() * get_rune_effect_multiplier("water"));
             play_water_splash();
@@ -421,13 +433,13 @@ const FIRE_RESET_COOLDOWN_S = 300;
 
 const fire_reset_effect = new RuneEffect("fire_60", "fire", FIRE_RESET_LEVEL,
     () => `All other rune Actives are ready again`,
-    {cooldown_s: FIRE_RESET_COOLDOWN_S, on_activate: () => reset_other_rune_cooldowns()});
+    {cooldown_s: FIRE_RESET_COOLDOWN_S, on_activate: () => reset_rune_cooldowns(fire_reset_effect)});
 
-function reset_other_rune_cooldowns() {
+function reset_rune_cooldowns(skip_effect = null) {
     const now = now_ms();
     for (const effect of activatable_rune_effects) {
         const timers = player.activations[effect.id];
-        if (effect !== fire_reset_effect && timers) {
+        if (effect !== skip_effect && timers) {
             timers.ready_at = Math.min(timers.ready_at, Math.max(now, timers.active_until));
         }
     }
@@ -446,6 +458,7 @@ const water_fill_effect = new RuneEffect("water_100", "water", LV100_LEVEL,
     L => `Fill ${format_number(get_water_fill_percent(L), 1)}% ${effect_bracket("water", `${WATER_FILL_PERCENT_PER_LEVEL}% × ${rune_icon("water")}`)} of max Core Essence`,
     {
         cooldown_s: LV100_COOLDOWN_S,
+        group_precedence: 2,
         on_activate: () => {
             const capacity = get_core_capacity();
             player.core_fill = Math.min(capacity, player.core_fill + capacity * get_water_fill_percent(rune_level("water")) / 100);
@@ -455,7 +468,7 @@ const water_fill_effect = new RuneEffect("water_100", "water", LV100_LEVEL,
 
 const fire_torrent_effect = new RuneEffect("fire_100", "fire", LV100_LEVEL,
     L => `${crit_percent(fire_torrent_effect, get_fire_torrent_percent(L))} ${effect_bracket("fire", `${FIRE_TORRENT_PERCENT_PER_LEVEL}% × ${rune_icon("fire")}`)} Essence Unleashed for ${FIRE_TORRENT_DURATION_S}s`,
-    {duration_s: FIRE_TORRENT_DURATION_S, cooldown_s: LV100_COOLDOWN_S},
+    {duration_s: FIRE_TORRENT_DURATION_S, cooldown_s: LV100_COOLDOWN_S, group_precedence: 3},
     L => `${crit_percent(fire_torrent_effect, get_fire_torrent_percent(L))} Essence Unleashed`);
 const get_fire_torrent_percent = L => FIRE_TORRENT_PERCENT_PER_LEVEL * L * get_rune_effect_multiplier("fire");
 const get_fire_torrent_multiplier = () => fire_torrent_effect.is_active()
@@ -469,13 +482,13 @@ const earth_empower_effect = new RuneEffect("earth_100", "earth", LV100_LEVEL,
     L => `+${format_number(EARTH_EMPOWER_PERCENT_PER_LEVEL * L, 1)}% [${EARTH_EMPOWER_PERCENT_PER_LEVEL}% × ${rune_icon("earth")}] Empower base bonus`);
 const get_earth_empower_multiplier = () => earth_empower_effect.is_unlocked() ? 1 + EARTH_EMPOWER_PERCENT_PER_LEVEL / 100 * rune_level("earth") : 1;
 
-// level 200: grow with time spent in one Cataclysm. The total is base × √casts this Cataclysm, so cooldown cuts
-// help without running away: ×2 casts is ×1.41, not ×2. Fire at level 200: base +70%, 48 casts (8h at 600s) make +485%
+// level 200: grow with time spent in one Cataclysm. The total is base × log₂(1 + casts) this Cataclysm, so cooldown cuts
+// and Fire 60 resets help without running away: ×2 casts is about +1 step. Fire at level 200: base +70%, 48 casts (8h at 600s) make +393%
 const LV200_LEVEL = 200;
 const LV200_COOLDOWN_S = 600;
 const EARTH_LV200_COOLDOWN_S = 1800; // Extend levels compound
 const LV200_PERCENT_PER_LEVEL = {fire: 0.35, water: 0.7};
-const EARTH_LV200_EXTEND_LEVELS = 3; // 16 casts (8h): 12 levels
+const EARTH_LV200_EXTEND_LEVELS = 3; // 16 casts (8h): ~12 levels
 const AIR_LV200_PERCENT_PER_LEVEL = 0.5;
 
 function make_lv200_effect(rune_name, get_text, get_short_text, cooldown_s = LV200_COOLDOWN_S) {
@@ -485,7 +498,8 @@ function make_lv200_effect(rune_name, get_text, get_short_text, cooldown_s = LV2
     }, get_short_text);
 }
 
-const get_lv200_total = (rune_name, base) => base * Math.sqrt(player.lv200_casts[rune_name]) * get_lv200_factors(rune_name).reduce((a, b) => a * b);
+const get_lv200_casts = rune_name => player.lv200_casts[rune_name];
+const get_lv200_total = (rune_name, base) => base * Math.log2(1 + get_lv200_casts(rune_name)) * get_lv200_factors(rune_name).reduce((a, b) => a * b);
 // the Water Minor's on every Lv 200 effect, and the rune's own (the Fire Minor's)
 const get_lv200_factors = rune_name => [get_rune_effect_multiplier(rune_name), get_water_minor_lv200_multiplier()];
 const lv200_bracket = (rune_name, formula) => factor_bracket(formula, get_lv200_factors(rune_name));
@@ -495,8 +509,8 @@ const get_lv200_percent = (rune_name, L) => LV200_PERCENT_PER_LEVEL[rune_name] *
 const activations_line = count => `<br>Activations = ${format_number(count)}`;
 
 const lv200_percent_text = (rune_name, L, stat) =>
-    `+${format_number(get_lv200_total(rune_name, get_lv200_percent(rune_name, L)), 1)}% ${lv200_bracket(rune_name, `${LV200_PERCENT_PER_LEVEL[rune_name]}% × ${rune_icon(rune_name)} × √activations`)} ${stat} this Cataclysm` +
-    activations_line(player.lv200_casts[rune_name]);
+    `+${format_number(get_lv200_total(rune_name, get_lv200_percent(rune_name, L)), 1)}% ${lv200_bracket(rune_name, `${LV200_PERCENT_PER_LEVEL[rune_name]}% × ${rune_icon(rune_name)} × log₂(1 + activations)`)} ${stat} this Cataclysm` +
+    activations_line(get_lv200_casts(rune_name));
 const lv200_short_text = (rune_name, L, stat) =>
     `+${format_number(get_lv200_total(rune_name, get_lv200_percent(rune_name, L)), 1)}% ${stat} this Cataclysm`;
 
@@ -513,7 +527,7 @@ const get_fire_lv200_core_multiplier = () => fire_kindling_effect.is_unlocked()
     ? 1 + get_lv200_total("fire", get_lv200_percent("fire", rune_level("fire"))) / 100 : 1;
 
 const earth_bedding_effect = make_lv200_effect("earth",
-    () => `+${format_number(get_lv200_total("earth", EARTH_LV200_EXTEND_LEVELS), 1)} ${lv200_bracket("earth", `${EARTH_LV200_EXTEND_LEVELS} × √activations`)} free Extend levels this Cataclysm` +
+    () => `+${format_number(get_lv200_total("earth", EARTH_LV200_EXTEND_LEVELS), 1)} ${lv200_bracket("earth", `${EARTH_LV200_EXTEND_LEVELS} × log₂(1 + activations)`)} free Extend levels this Cataclysm` +
         activations_line(player.lv200_casts.earth),
     () => `+${format_number(get_lv200_total("earth", EARTH_LV200_EXTEND_LEVELS), 1)} free Extend levels this Cataclysm`,
     EARTH_LV200_COOLDOWN_S);
@@ -530,12 +544,132 @@ function get_air_lv200_multiplier() {
     return air_rising_wind_effect.is_unlocked() ? 1 + get_air_lv200_percent(rune_level("air")) / 100 : 1;
 }
 
+const LV300_LEVEL = 300;
+
+const FIRE_SPARK_COOLDOWN_S = 360;
+const FIRE_SPARK_LEVELS_PER_CRIT = 1000;
+const get_fire_spark_crit_chance = L => L / FIRE_SPARK_LEVELS_PER_CRIT * get_rune_effect_multiplier("fire");
+// fire_spark_primed counts the casts it was primed with (a crit stacks them); Number() reads pre-crit boolean saves
+const get_fire_spark_power = () => Math.max(1, Number(player.fire_spark_primed));
+function fire_spark_text(L) {
+    const power = get_fire_spark_power();
+    const text = `+${format_number(get_fire_spark_crit_chance(L) * power * 100, 1)}%`;
+    return power > 1 ? `<span class="rune_crit_value rune_crit_fire">${text}</span>` : text;
+}
+const fire_spark_effect = new RuneEffect("fire_300", "fire", LV300_LEVEL,
+    L => `${fire_spark_text(L)} ${effect_bracket("fire", `${rune_icon("fire")} / ${FIRE_SPARK_LEVELS_PER_CRIT / 100} %`)} crit chance on next other active`,
+    {
+        cooldown_s: FIRE_SPARK_COOLDOWN_S,
+        group_precedence: 4,
+        on_activate: () => { player.fire_spark_primed = Number(player.fire_spark_primed) + 1; },
+        is_primed: () => Number(player.fire_spark_primed) > 0,
+    },
+    L => `${fire_spark_text(L)} crit chance on next other active`);
+
+function take_fire_spark_crit_chance(effect) {
+    if (effect === fire_spark_effect || !fire_spark_effect.is_primed()) {
+        return 0;
+    }
+    const chance = get_fire_spark_crit_chance(rune_level("fire")) * get_fire_spark_power();
+    player.fire_spark_primed = 0;
+    fire_spark_effect.start_cooldown();
+    return chance;
+}
+
+const EARTH_BEDROCK_DIVISOR = 3e4;
+const get_earth_bedrock_multiplier_at = L => 1 + L * L / EARTH_BEDROCK_DIVISOR;
+const earth_bedrock_effect = new RuneEffect("earth_300", "earth", LV300_LEVEL,
+    L => `×${format_number(get_earth_bedrock_multiplier_at(L), 2)} [1 + ${rune_icon("earth")}² / ${EARTH_BEDROCK_DIVISOR}] ${realm_remnant_icon()} gain on Cataclysm`,
+    null,
+    L => `×${format_number(get_earth_bedrock_multiplier_at(L), 2)} ${realm_remnant_icon()} gain`);
+const get_earth_bedrock_remnant_multiplier = () => earth_bedrock_effect.is_unlocked() ? get_earth_bedrock_multiplier_at(rune_level("earth")) : 1;
+
+const WATER_UNDERTOW_DURATION_S = 20;
+const WATER_UNDERTOW_COOLDOWN_S = 3000;
+const WATER_UNDERTOW_LEVELS_PER_PERCENT = 300;
+const get_water_undertow_seconds = () => Math.max(0, now_ms() - (player.water_undertow_at ?? player.cataclysm_started_at)) / 1000;
+// while active: the seconds counted when it was activated
+const get_water_undertow_percent = L => L / WATER_UNDERTOW_LEVELS_PER_PERCENT
+    * Math.sqrt(water_undertow_effect.is_active() ? player.water_undertow_locked_s : get_water_undertow_seconds());
+const water_undertow_text = L => `${crit_value(water_undertow_effect, get_water_undertow_percent(L), 1, "%")}`;
+const water_undertow_effect = new RuneEffect("water_300", "water", LV300_LEVEL,
+    L => `${water_undertow_text(L)} [1% × ${rune_icon("water")} / ${WATER_UNDERTOW_LEVELS_PER_PERCENT} × √seconds] all other ${rune_icon("water")} effects` +
+        ` for ${WATER_UNDERTOW_DURATION_S}s<br>Seconds since the last activation = ${format_number(get_water_undertow_seconds())}`,
+    {
+        duration_s: WATER_UNDERTOW_DURATION_S,
+        cooldown_s: WATER_UNDERTOW_COOLDOWN_S,
+        on_activate: () => {
+            player.water_undertow_locked_s = get_water_undertow_seconds();
+            player.water_undertow_at = water_undertow_effect.get_timers().active_until;
+        },
+    },
+    L => `${water_undertow_text(L)} all other ${rune_icon("water")} effects`);
+const get_water_undertow_multiplier = () => water_undertow_effect.is_active()
+    ? 1 + get_water_undertow_percent(rune_level("water")) / 100 * water_undertow_effect.get_power() : 1;
+
+const AIR_GUST_DURATION_S = 20;
+const AIR_GUST_COOLDOWN_S = 600;
+const AIR_GUST_LEVELS_DIVISOR = 100;
+const get_air_gust_levels = L => L / AIR_GUST_LEVELS_DIVISOR;
+
+function pick_air_gust_infusion(excluded) {
+    const ids = Object.keys(INFUSIONS).filter(is_infusion_available);
+    const others = ids.length > 1 ? ids.filter(id => id !== excluded) : ids;
+    return others[Math.floor(Math.random() * others.length)] ?? null;
+}
+
+// the target holds until a gust on it ends, then the next one takes over
+function settle_air_gust_targets() {
+    if (player.air_gust_spent && !air_gust_effect.is_active()) {
+        player.air_gust_target = player.air_gust_next;
+        player.air_gust_next = null;
+        player.air_gust_spent = false;
+    }
+    if (!air_gust_effect.is_active() && (!player.air_gust_target || !is_infusion_available(player.air_gust_target))) {
+        player.air_gust_target = pick_air_gust_infusion(null);
+    }
+    if (!player.air_gust_next || player.air_gust_next === player.air_gust_target || !is_infusion_available(player.air_gust_next)) {
+        player.air_gust_next = pick_air_gust_infusion(player.air_gust_target);
+    }
+}
+
+const gust_infusion_name = id => id ? INFUSIONS[id].name : "an infusion";
+
+function get_air_gust_text(L, is_tooltip) {
+    settle_air_gust_targets();
+    const levels = crit_value(air_gust_effect, get_air_gust_levels(L), 1);
+    const target = `${gust_infusion_name(player.air_gust_target)} levels`;
+    if (!is_tooltip) {
+        return `${levels} ${target}`;
+    }
+    return `${levels} [${rune_icon("air")} / ${AIR_GUST_LEVELS_DIVISOR}] ${target} for ${AIR_GUST_DURATION_S}s` +
+        ` [next: ${gust_infusion_name(player.air_gust_next)}]`;
+}
+
+const air_gust_effect = new RuneEffect("air_300", "air", LV300_LEVEL,
+    L => get_air_gust_text(L, true),
+    {
+        duration_s: AIR_GUST_DURATION_S,
+        cooldown_s: AIR_GUST_COOLDOWN_S,
+        on_activate: () => {
+            settle_air_gust_targets();
+            player.air_gust_spent = true;
+        },
+    },
+    L => get_air_gust_text(L, false));
+const get_air_gust_infusion_levels = id => air_gust_effect.is_active() && player.air_gust_target === id
+    ? get_air_gust_levels(rune_level("air")) * air_gust_effect.get_power() : 0;
+
 // in unlock order: revealed_effects indexes into these
 const rune_effects = {
-    earth: [earth_free_crystals_effect, earth_power_effect, earth_focus_effect, earth_crystal_bonus_effect, earth_free_power_effect, earth_empower_effect, earth_bedding_effect],
-    air: [air_feed_effect, air_skip_cooldown_effect, air_streak_effect, air_tick_cap_effect, air_rush_effect, air_quicken_effect, air_rising_wind_effect],
-    fire: [fire_boost_effect, fire_afterburn_effect, fire_tick_speed_effect, make_lv30_effect("fire", fire_boost_effect), fire_reset_effect, fire_torrent_effect, fire_kindling_effect],
-    water: [water_ebb_effect, water_surge_effect, water_depth_effect, make_lv30_effect("water", water_ebb_effect), water_swell_effect, water_fill_effect, water_reservoir_effect],
+    earth: [earth_free_crystals_effect, earth_power_effect, earth_focus_effect, earth_crystal_bonus_effect, earth_free_power_effect, earth_empower_effect, earth_bedding_effect,
+        earth_bedrock_effect],
+    air: [air_feed_effect, air_skip_cooldown_effect, air_streak_effect, air_tick_cap_effect, air_rush_effect, air_quicken_effect, air_rising_wind_effect,
+        air_gust_effect],
+    fire: [fire_boost_effect, fire_afterburn_effect, fire_tick_speed_effect, make_lv30_effect("fire", fire_boost_effect), fire_reset_effect, fire_torrent_effect, fire_kindling_effect,
+        fire_spark_effect],
+    water: [water_ebb_effect, water_surge_effect, water_depth_effect, make_lv30_effect("water", water_ebb_effect), water_swell_effect, water_fill_effect, water_reservoir_effect,
+        water_undertow_effect],
 };
 
 function get_earth_free_crystals() {
@@ -806,12 +940,14 @@ function update_effect_row(effect) {
     }
     // encrypted rows scramble once and then hold still; a live value (e.g. water Lv15) would twitch otherwise
     const needs_update = row.is_encrypted ? row.last_plain_text === null : plain_text !== row.last_plain_text;
+    const is_width_held = Boolean(!row.is_encrypted && effect.activatable && (effect.is_active() || effect.activatable.holds_width_while?.()));
+    row.element.classList.toggle("is_width_held", is_width_held);
     if (needs_update) {
         row.last_plain_text = plain_text;
         row.shown_text = row.is_encrypted ? encrypt_html(plain_text, effect.rune_name) : plain_text;
         row.text_element.innerHTML = cipher_html(row.shown_text);
         if (!row.is_encrypted) {
-            keep_widest_chip_width(row, effect.activatable && effect.is_active());
+            keep_widest_chip_width(row, is_width_held);
         }
     }
     const is_folded = is_effect_folded(effect);
@@ -891,7 +1027,11 @@ expand_all_effects_button.onclick = () => {
     save_fold_choices();
 };
 
+const COLLAPSE_PASSIVE_SHOWN_LEVEL = 100; // before that there are few passives to fold
+const collapse_passive_toggle = document.getElementById("collapse_passive_toggle");
+
 function render_fold_controls() {
+    collapse_passive_toggle.hidden = !Object.values(player.all_time_best.rune_levels).some(level => level >= COLLAPSE_PASSIVE_SHOWN_LEVEL);
     expand_all_effects_button.hidden = !Object.values(rune_effects).flat().some(effect => effect.row && is_effect_folded(effect));
 }
 
@@ -905,7 +1045,7 @@ function get_natural_chip_width(row) {
         + text_range.getBoundingClientRect().width);
 }
 
-// is_active: an Active's shorter running text keeps the width (text centred, style.css), so the lane doesn't shift
+// is_active: a shorter text while an Active runs keeps the width (text centred, style.css), so the lane doesn't shift
 function keep_widest_chip_width(row, is_active = false) {
     // collapsed measures too small; the next text change once unfolded measures it
     if (!row.element.classList.contains("is_collapsed")) {
@@ -926,22 +1066,35 @@ function create_activate_button(effect) {
     button.onclick = () => effect.activate();
     button.innerHTML = `<span class="rune_effect_button_label"></span>` +
         `<svg class="auto_active_orbit" aria-hidden="true"><rect width="100%" height="100%" pathLength="100"/></svg>` +
-        `<span class="rune_crit_burst" aria-hidden="true"><span class="rune_crit_burst_text"></span></span>`;
+        `<span class="rune_crit_burst" aria-hidden="true"></span>`;
     button.label_element = button.firstChild;
     button.crit_burst = button.querySelector(".rune_crit_burst");
-    button.crit_burst.firstChild.addEventListener("animationend", () => button.crit_burst.classList.remove("is_playing"));
+    button.crit_burst.addEventListener("animationend", () => button.crit_burst.classList.remove("is_playing"));
     return button;
 }
 
-// a running burst is never restarted: at 15-20 casts/s it would only strobe
+const CRIT_FLYER_MAX = 5;
+const CRIT_FLYER_SPREAD_PX = 18;
+const CRIT_FLYER_MS = 800; // its rise in style.css
+
+// a running ring is never restarted (at 15-20 casts/s it would only strobe); a "×N" per crit, at most one per
+// fifth of its life, so fast crits make an even stream
 function play_crit_burst(effect, casts) {
+    const now = performance.now();
     for (const button of document.querySelectorAll(`.rune_effect_button[data-effect="${effect.id}"]`)) {
-        const burst = button.crit_burst;
-        if (burst.classList.contains("is_playing")) {
+        button.crit_burst.classList.add("is_playing");
+        if (now - (button.last_flyer_at ?? -Infinity) < CRIT_FLYER_MS / CRIT_FLYER_MAX
+            || button.querySelectorAll(".rune_crit_flyer").length >= CRIT_FLYER_MAX) {
             continue;
         }
-        burst.firstChild.textContent = `×${casts}`;
-        burst.classList.add("is_playing");
+        button.last_flyer_at = now;
+        const flyer = document.createElement("span");
+        flyer.className = "rune_crit_flyer";
+        flyer.setAttribute("aria-hidden", "true");
+        flyer.textContent = `×${casts}`;
+        flyer.style.setProperty("--flyer_x", `${Math.round((Math.random() * 2 - 1) * CRIT_FLYER_SPREAD_PX)}px`);
+        setTimeout(() => flyer.remove(), CRIT_FLYER_MS); // not animationend: a button in a hidden tab never animates
+        button.appendChild(flyer);
     }
 }
 
@@ -952,6 +1105,13 @@ function get_auto_cast_cycle_s(effect) {
     return (effect.activatable.duration_s ?? 0) + effect.get_cooldown_s();
 }
 
+// touch devices' AUTO corner button, in the rune lanes and the Actives panel
+function render_auto_button(effect, button) {
+    button.hidden = !has_auto_active();
+    button.classList.toggle("is_selected", is_auto_active(effect));
+    button.style.setProperty("--auto_color", get_auto_cast_color(effect));
+}
+
 function render_activate_button(effect, button) {
     // first: a row below its level still has to drop the orbit when auto moves elsewhere
     button.classList.toggle("is_auto", is_auto_active(effect));
@@ -959,11 +1119,8 @@ function render_activate_button(effect, button) {
     if (is_auto_active(effect) && button.style.getPropertyValue("--auto_color") !== auto_color) {
         button.style.setProperty("--auto_color", auto_color);
     }
-    const auto_button = effect.row?.auto_button;
-    if (auto_button) {
-        auto_button.hidden = !has_auto_active();
-        auto_button.classList.toggle("is_selected", is_auto_active(effect));
-        auto_button.style.setProperty("--auto_color", auto_color);
+    if (effect.row?.auto_button) {
+        render_auto_button(effect, effect.row.auto_button);
     }
     const ready_in_ms = effect.get_ready_in_ms();
     let label = "Activate";
@@ -1044,7 +1201,7 @@ const is_ready_to_cast = effect => effect.is_activatable() && effect.is_unlocked
 const is_group_ready = effect => is_ready_to_cast(effect) || effect.is_active();
 
 function auto_active_tick() {
-    if (!has_auto_active()) {
+    if (!has_auto_active() || player.auto_cast_paused) {
         return;
     }
     const groups = Array.from({length: AUTO_CAST_GROUP_COUNT + 1}, () => []);
@@ -1054,7 +1211,7 @@ function auto_active_tick() {
             groups[get_auto_active_group(id)].push(effect);
         }
     }
-    // higher group_precedence casts first (air 1 retargets water 5, earth 15 boosts it); stable, so ties keep their order
+    // higher group_precedence casts first (fire 300 primes its group, air 1 retargets water 5, earth 15 boosts it, fire 300 → fire 100 → water 100); stable, so ties keep their order
     groups.forEach(group => group.sort((a, b) => (b.activatable.group_precedence ?? 0) - (a.activatable.group_precedence ?? 0)));
     groups[0].forEach(effect => effect.activate());
     for (const group of groups.slice(1)) {
@@ -1065,26 +1222,36 @@ function auto_active_tick() {
 }
 
 const auto_cast_modes_element = document.getElementById("auto_cast_modes");
-auto_cast_modes_element.innerHTML = `<span class="auto_cast_modes_label">Auto-cast (<span id="auto_cast_count"></span>):</span>` +
+auto_cast_modes_element.innerHTML = `<button id="auto_cast_pause"></button>` +
+    `<span class="auto_cast_modes_label">Auto-activation<span class="auto_cast_count_wrap"> (<span id="auto_cast_count"></span>)</span>` +
+    `<span class="auto_cast_modes_colon">:</span></span>` +
     [ASAP_COLOR, ...AUTO_CAST_GROUP_COLORS].map((color, mode) =>
         `<button class="auto_cast_mode_button" style="--auto_color: ${color}" data-mode="${mode}">${mode ? `Group ${mode}` : "ASAP"}</button>`).join("") +
-    `<span class="hover_hint">Right-click a rune Active to mark it in the selected mode.<br>` +
-    `ASAP: casts whenever ready.<br>A group casts all its Actives together once every one of them is ready.</span>`;
-for (const button of auto_cast_modes_element.querySelectorAll("button")) {
+    `<span class="hover_hint">${is_touch_device ? "Tap AUTO next to a rune Active" : "Right-click a rune Active"} to mark it in the selected mode.<br>` +
+    `ASAP: activates whenever ready.<br>A group activates all its Actives together once every one of them is ready.</span>`;
+for (const button of auto_cast_modes_element.querySelectorAll(".auto_cast_mode_button")) {
     button.addEventListener("click", () => { player.auto_cast_mode = Number(button.dataset.mode); });
 }
 const auto_cast_count_element = document.getElementById("auto_cast_count");
+const auto_cast_pause_button = document.getElementById("auto_cast_pause");
+auto_cast_pause_button.addEventListener("click", () => { player.auto_cast_paused = !player.auto_cast_paused; });
 
 function render_auto_cast_modes() {
-    auto_cast_modes_element.hidden = !has_auto_cast_modes();
+    // on body: the Actives tab's orbits pause too
+    document.body.classList.toggle("auto_cast_paused", player.auto_cast_paused);
+    auto_cast_modes_element.hidden = !has_auto_active();
     if (auto_cast_modes_element.hidden) {
         return;
     }
+    auto_cast_modes_element.classList.toggle("has_modes", has_auto_cast_modes());
+    auto_cast_modes_element.classList.toggle("has_count", get_max_auto_actives() > 1);
     const used = get_auto_active_ids().filter(get_rune_effect_by_id).length;
     auto_cast_count_element.textContent = `${used}/${get_max_auto_actives()}`;
-    for (const button of auto_cast_modes_element.querySelectorAll("button")) {
+    for (const button of auto_cast_modes_element.querySelectorAll(".auto_cast_mode_button")) {
         button.classList.toggle("is_selected", Number(button.dataset.mode) === player.auto_cast_mode);
     }
+    set_text(auto_cast_pause_button, player.auto_cast_paused ? "Resume" : "Pause");
+    auto_cast_pause_button.classList.toggle("is_selected", player.auto_cast_paused);
 }
 
 class Rune {
@@ -1253,7 +1420,30 @@ for (const rune_object of Object.values(all_runes)) {
     }
 }
 
+// a cooldown's end is fixed when it starts, so when its length changes mid-way (Air DOMINION picked or dropped, any
+// other cooldown reduction), the part still to run is scaled by new / old
+const last_cooldown_s = {};
+
+function rescale_running_cooldowns() {
+    const now = now_ms();
+    for (const effect of activatable_rune_effects) {
+        const cooldown_s = effect.get_cooldown_s();
+        const old_s = last_cooldown_s[effect.id];
+        last_cooldown_s[effect.id] = cooldown_s;
+        const timers = player.activations[effect.id];
+        if (!timers || old_s === undefined || old_s === cooldown_s || old_s <= 0) {
+            continue;
+        }
+        const start = Math.max(now, timers.active_until); // a running timed Active's cooldown hasn't started yet
+        const remaining_ms = timers.ready_at - start;
+        if (remaining_ms > 0) {
+            timers.ready_at = start + remaining_ms * cooldown_s / old_s;
+        }
+    }
+}
+
 function runes_tick(dt) {
+    rescale_running_cooldowns();
     for (const rune_object of Object.values(all_runes)) {
         if (rune_object.is_held){
             rune_object.progress_rune(dt);
@@ -1268,7 +1458,6 @@ function runes_tick(dt) {
     prune_rune_activations();
 }
 
-// centred on the rune's tile, a little larger than it
 function place_over_rune(element, rune_name) {
     const tile = all_runes[rune_name].rune_element;
     const size = tile.offsetWidth * 1.15;
@@ -1454,9 +1643,25 @@ const rune_held_rate_value_element = document.getElementById("rune_held_rate_val
 
 const rune_held_all_element = document.getElementById("rune_held_all");
 
+const rune_held_scaling_element = document.getElementById("rune_held_scaling");
+
 function render_rune_held_rate() {
-    set_text(rune_held_rate_value_element, `${format_number(get_condense_display_rate(all_runes.fire.get_fill_increment()), 2)} exp/sec`);
+    const global = get_global_rune_exp_multiplier();
+    set_text(rune_held_rate_value_element, `${format_number(get_condense_display_rate(all_runes.fire.get_fill_increment()) * global, 2)} exp/sec`);
+    set_html_if_changed(rune_held_scaling_element, factor_bracket(`${EXP_PER_SHARD} × ${shard_icon()}`, [global]));
     set_text(rune_held_all_element, "");
+    render_rune_crit_chance();
+}
+
+const rune_crit_chance_element = document.getElementById("rune_crit_chance");
+const rune_crit_chance_value_element = document.getElementById("rune_crit_chance_value");
+
+function render_rune_crit_chance() {
+    const chance = get_rune_crit_chance();
+    rune_crit_chance_element.hidden = chance <= 0;
+    if (chance > 0) {
+        set_text(rune_crit_chance_value_element, `${format_number(chance * 100, 2)}%`);
+    }
 }
 
 const runes_visibility_elements = [document.getElementById("rune_held_rate"), document.getElementById("runes_blocks")];

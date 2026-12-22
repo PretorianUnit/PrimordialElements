@@ -16,12 +16,11 @@ const AIR_CORE_PER_SQRT_TICK = 4;
 const get_air_core_per_sec = () => AIR_CORE_BASE_PER_SEC + AIR_CORE_PER_SQRT_TICK * Math.sqrt(generator_speed);
 const EARTH_CORE_BASE_PER_SEC = 20;
 const EARTH_CORE_PER_SQRT_CRYSTAL = 10;
-// 12 × (1 + max Core Essence / 20K)^0.6
 const WATER_CORE_BASE_PER_SEC = 12;
 const WATER_CORE_SCALE = 2e4;
 const WATER_CORE_EXPONENT = 0.6;
 const get_water_core_per_sec = () => WATER_CORE_BASE_PER_SEC * Math.pow(1 + get_core_capacity() / WATER_CORE_SCALE, WATER_CORE_EXPONENT);
-// 5 × 13 / (13 - 12 × missing share): 5/s full, 65/s empty
+// 5 × 13 / (13 - 12 × missing share)
 const FIRE_CORE_FULL_PER_SEC = 5;
 const FIRE_CORE_MISSING_BOOST = 12;
 const FIRE_CORE_EMPTY_PER_SEC = FIRE_CORE_FULL_PER_SEC * (1 + FIRE_CORE_MISSING_BOOST);
@@ -79,9 +78,8 @@ const get_research_unleash_core_multiplier = () => is_node_active("fire_1") ? Ma
 const get_core_gain_multiplier = () => get_fire_shard_core_rate_multiplier() * get_tribute_3_core_multiplier() * get_ignition_multiplier() * get_stoke_core_multiplier()
     * get_accumulation_core_multiplier()
     * get_research_unleash_core_multiplier() * get_recharge_core_multiplier() * (1 + get_ebb_and_flow_core_percent() / 100)
-    * get_fire_lv200_core_multiplier();
+    * get_fire_lv200_core_multiplier() * get_fire_dominion_core_multiplier();
 
-// every fill goes through here, so its multipliers speed up all of it
 function add_core_fill(amount) {
     const gain = amount > 0 ? amount * get_core_gain_multiplier() : amount;
     player.core_fill = Math.min(get_core_capacity(), player.core_fill + gain);
@@ -92,8 +90,9 @@ function get_core_uncapped_rate() {
     return (get_core_base_rate() + get_tribute_core_per_sec()) * get_core_gain_multiplier();
 }
 
-// max Core Essence can grow a hair every tick (Confluence feeds Overflow), so a clamped core reads just short of it
-const is_core_full = dt => player.core_fill + get_core_uncapped_rate() * dt / 1000 >= get_core_capacity();
+// max Core Essence grows a hair every tick (Confluence feeds Overflow): fire's slowing fill would chase it for hours
+const CORE_FULL_TOLERANCE = 0.001;
+const is_core_full = dt => player.core_fill + get_core_uncapped_rate() * dt / 1000 >= get_core_capacity() * (1 - CORE_FULL_TOLERANCE);
 
 function core_tick(dt) {
     const seconds = dt / 1000;

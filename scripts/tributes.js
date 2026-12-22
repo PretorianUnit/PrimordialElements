@@ -9,7 +9,7 @@ const TRIBUTE_CHARGE_PER_SEC = 0.1;
 const TRIBUTE_DECRYPT_MS = 2000;
 // defined before TRIBUTE_REWARDS, which uses them while this file loads
 const TRIBUTE_3_FIRE_CORE_PERCENT_PER_LEVEL = 1;
-const TRIBUTE_3_WATER_CAPACITY_PERCENT_PER_LEVEL = 2;
+const TRIBUTE_3_WATER_CAPACITY_PERCENT_EXPONENT = 1.2;
 const TRIBUTE_3_EARTH_REVERB_PER_LEVEL = 0.01;
 const TRIBUTE_3_AIR_COOLDOWN_PER_LEVEL = 0.99;
 const TRIBUTE_1_FIRE_CORE_PER_SEC = 10;
@@ -62,7 +62,7 @@ function tribute_3_text(alignment) {
         case "fire":
             return `+[${TRIBUTE_3_FIRE_CORE_PERCENT_PER_LEVEL}% × ${icon}] Core Essence gain`;
         case "water":
-            return `+[${TRIBUTE_3_WATER_CAPACITY_PERCENT_PER_LEVEL}% × ${icon}] max Core Essence`;
+            return `+[${icon}^${TRIBUTE_3_WATER_CAPACITY_PERCENT_EXPONENT}]% max Core Essence`;
         case "earth":
             return `Reverb bonus +[${TRIBUTE_3_EARTH_REVERB_PER_LEVEL} × ${icon}]`;
         case "air":
@@ -166,7 +166,7 @@ function get_tribute_1_power_multiplier() {
 }
 
 const get_tribute_3_core_multiplier = () => has_tribute_reward("fire", 2) ? 1 + TRIBUTE_3_FIRE_CORE_PERCENT_PER_LEVEL / 100 * rune_level("fire") : 1;
-const get_tribute_3_capacity_multiplier = () => has_tribute_reward("water", 2) ? 1 + TRIBUTE_3_WATER_CAPACITY_PERCENT_PER_LEVEL / 100 * rune_level("water") : 1;
+const get_tribute_3_capacity_multiplier = () => has_tribute_reward("water", 2) ? 1 + Math.pow(rune_level("water"), TRIBUTE_3_WATER_CAPACITY_PERCENT_EXPONENT) / 100 : 1;
 const get_tribute_3_reverb_per_crystal = () => has_tribute_reward("earth", 2) ? TRIBUTE_3_EARTH_REVERB_PER_LEVEL * rune_level("earth") : 0;
 const get_tribute_3_cooldown_multiplier = () => has_tribute_reward("air", 2) ? Math.pow(TRIBUTE_3_AIR_COOLDOWN_PER_LEVEL, rune_level("air")) : 1;
 

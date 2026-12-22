@@ -25,6 +25,7 @@
             <p id="loading_screen_text"></p>
             <div id="loading_screen_bar"><div id="loading_screen_fill"></div></div>
             <p id="loading_screen_message"></p>
+            <button id="loading_screen_speed_up" hidden></button>
             <button id="loading_screen_activate" disabled>ACTIVATE</button>
         </div>
 
@@ -34,9 +35,18 @@
             <symbol id="rune_icon_air" viewBox="0 0 24 24"><path d="M12 3 L21.5 20 H2.5 Z M6.5 13.5 H17.5"/></symbol>
             <symbol id="rune_icon_earth" viewBox="0 0 24 24"><path d="M2.5 4 H21.5 L12 21 Z M6.5 10.5 H17.5"/></symbol>
             <symbol id="infusion_icon" viewBox="0 0 24 24"><path d="M8.3 3 H15.7 L21 8.3 V15.7 L15.7 21 H8.3 L3 15.7 V8.3 Z"/><circle cx="12" cy="12" r="5"/></symbol>
+            <symbol id="crown_icon" viewBox="0 0 24 24"><path d="M3 18 L2.5 7 L8 12 L12 4.5 L16 12 L21.5 7 L21 18 Z M3 20.5 H21"/></symbol>
+            <symbol id="tab_icon_realm" viewBox="0 0 24 24"><path d="M12 2.5 L21.5 12 L12 21.5 L2.5 12 Z M12 2.5 V21.5 M2.5 12 H21.5"/></symbol>
+            <symbol id="tab_icon_goals" viewBox="0 0 24 24"><path d="M5 21.5 V2.5 M5 4 H19 L15.5 8.75 L19 13.5 H5"/></symbol>
+            <symbol id="tab_icon_remnants" viewBox="0 0 24 24"><path d="M10 2.5 L3 12 L8.5 21.5 L10.5 14 L8 10 Z M14 2.5 L21 12 L15.5 21.5 L13.5 13 L16 9.5 Z"/></symbol>
+            <symbol id="tab_icon_feats" viewBox="0 0 24 24"><path d="M6.5 3.5 H17.5 L16 11 L12 14 L8 11 Z M6.8 5.5 H3 L4 9 L7.6 10 M17.2 5.5 H21 L20 9 L16.4 10 M12 14 V19 M7.5 20.5 H16.5"/></symbol>
+            <symbol id="tab_icon_knowledge" viewBox="0 0 24 24"><circle cx="12" cy="5" r="2.5"/><circle cx="5.5" cy="19" r="2.5"/><circle cx="18.5" cy="19" r="2.5"/><path d="M10.9 7.3 L6.6 16.7 M13.1 7.3 L17.4 16.7 M8 19 H16"/></symbol>
+            <symbol id="tab_icon_statistics" viewBox="0 0 24 24"><path d="M3 21 H21 M6.5 17.5 V12 M12 17.5 V5 M17.5 17.5 V9"/></symbol>
+            <symbol id="tab_icon_settings" viewBox="0 0 24 24"><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="7" cy="18" r="2"/><path d="M3 6 H7 M11 6 H21 M3 12 H13 M17 12 H21 M3 18 H5 M9 18 H21"/></symbol>
         </svg>
 
         <div id="alignment_glow" aria-hidden="true"></div>
+        <div id="dominion_eyes" aria-hidden="true"></div>
 
         <div id="main_tabs" class="tabs sticky">
         </div>
@@ -151,7 +161,7 @@
                                 <p id="crystals_amount">Crystals: <span id="crystals_number"></span></p>
                                 <button id="crystals_buy">Form A Crystal: <span id="crystals_cost"></span></button>
                                 <p id="crystal_timer">1</p>
-                                <button id="crystals_buy_max" class="buy_max_drawer"><span id="crystals_buy_max_label">Form <span id="crystals_buy_max_count">0</span> <span id="crystals_buy_max_noun">Crystals</span>: <span id="crystals_buy_max_cost"></span> Energy</span></button>
+                                <button id="crystals_buy_max" class="buy_max_drawer"><span id="crystals_buy_max_label"><span id="crystals_buy_max_count">0</span> <span id="crystals_buy_max_noun">Crystals</span>: <span id="crystals_buy_max_cost"></span> Energy</span></button>
                                 <label id="crystals_auto_buy_toggle" class="auto_buy_toggle">AUTO<input type="checkbox" id="crystals_auto_buy_checkbox"><span class="auto_buy_switch"></span></label>
                             </div>
 
@@ -186,6 +196,8 @@
                             <span id="condense_hint" class="hover_hint">Compress the Engine's Energy into Rune Shards.<br>Compressing resets <span id="condense_resets">Energy, Power upgrades, crystals and upgrades</span>.</span>
                             </div>
                             <p id="rune_held_rate">When held: <span id="rune_held_rate_value">0 exp/sec</span> <span id="rune_held_scaling"></span><span id="rune_held_all"></span></p>
+                            <p id="rune_crit_chance" hidden>Crit chance: <span id="rune_crit_chance_value">0%</span>
+                                <span class="hover_hint">A crit = x2 activation.<br>Timed Actives are stronger for the same duration.<br><br>Crit chance above 100% compounds: (150% = x2, 50% chance of x3)</span></p>
                             <div id="auto_cast_modes" hidden></div>
                         </div>
                         <div id="runes_blocks">
@@ -292,10 +304,10 @@
                                 </div>
                                 <div id="core_infusions">
                                     <p class="realm_feature_title">Infusions</p>
-                                    <div id="infusions_auto_buy_toggle" class="auto_buy_toggle auto_buy_toggle_inline" role="radiogroup" aria-label="Infusion auto-buy">AUTO<span class="auto_buy_modes"><button type="button" class="auto_buy_mode" data-mode="off">OFF</button><button type="button" class="auto_buy_mode" data-mode="on">ON</button></span></div>
                                     <p class="realm_feature_hint">Do not reset on Cataclysm</p>
                                     <div id="quintessence_gain" class="realm_feature_hint"></div>
                                     <p id="quintessence_text" class="realm_feature_hint"></p>
+                                    <button id="infusions_buy_max" class="infusion_buy">BUY MAX</button>
                                     <div id="infusions_list"></div>
                                 </div>
                             </div>
@@ -353,6 +365,7 @@
                 <div class="lords_fog_sheet lords_tear_veil"></div>
                 <div class="lords_fog_sheet lords_haze"></div>
                 <div class="lords_edge_fade"></div>
+                <p id="lords_dominion_hint" class="realm_feature_hint" hidden></p>
                 <div id="lords_switcher" role="tablist" aria-label="Lords"></div>
                 <div id="lords_grid"></div>
             </div>
@@ -372,7 +385,7 @@
                     </table>
                     <p class="statistics_title" id="element_stats_title">TOTALS PER ELEMENT</p>
                     <table id="element_stats_table">
-                        <thead><tr><th>Element</th><th>Time</th><th>Cataclysms</th><th id="element_stats_realm_header" hidden>Best Energy in realm</th></tr></thead>
+                        <thead><tr><th>Element</th><th>Time</th><th>Cataclysms</th><th id="element_stats_realm_header" hidden>Best Energy in Domain</th></tr></thead>
                         <tbody id="element_stats_rows"></tbody>
                     </table>
                 </div>
@@ -383,6 +396,7 @@
                 <div id="save_buttons">
                     <button id="save_now_button">Save now</button>
                     <button id="export_button">Export</button>
+                    <button id="export_clipboard_button">Copy to clipboard</button>
                     <button id="import_button">Import</button>
                     <button id="reset_button">Hard reset</button>
                 </div>

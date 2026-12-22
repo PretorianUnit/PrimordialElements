@@ -21,8 +21,6 @@ const EXP_PER_SHARD = 10;
 
 let condense_hold_started_at = null;
 
-document.getElementById("rune_held_scaling").innerHTML = `[${EXP_PER_SHARD} × ${shard_icon()}]`;
-
 const FORGE_SHARDS_PER_ORDER = 3;
 const get_shard_formula_multiplier = () => is_node_active("merge_1") ? FORGE_SHARDS_PER_ORDER : CONDENSE_SHARDS_PER_ORDER;
 
@@ -79,6 +77,7 @@ function reset_condense_layer(keep_upgrades = false, is_energy_only = false) {
     stop_generator();
 
     player.crystals_bought = 0;
+    player.actuation_peak_steps = 0;
     if (!keep_upgrades) {
         player.extra_crystals = 0; // Crystalline Lattice's grown crystals stay with the upgrades (Expedite 1)
     }
@@ -100,7 +99,7 @@ function reset_condense_layer(keep_upgrades = false, is_energy_only = false) {
 const CONDENSE_ANIM_MS = 1350;
 const CONDENSE_PARTICLE_SOURCES = ["energy_number", "production_value", "increment_upgrade_value", "crystals_number"];
 const CONDENSE_PARTICLES_PER_SOURCE = 3;
-let held_rate_count_up = null; // {from, started_at}
+let held_rate_count_up = null;
 
 function play_condense_animation(old_speed) {
     if (!has_remnant_upgrade("expedite_4")) {

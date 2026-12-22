@@ -28,7 +28,8 @@ const STAT_GROUPS = [
     ],
     [
         {label: () => "Highest max Core Essence", value: () => format_number(player.all_time_best.max_core)},
-        {label: () => "Total Unleashed Essence", value: () => format_number(player.total_unleashed)},
+        {label: () => "Total Unleashed Essence ever", value: () => format_number(player.total_unleashed)},
+        {label: () => "Total Unleashed Essence this Cataclysm", value: () => format_number(player.unleashed_this_cataclysm)},
         {label: () => "Highest Unleashed Essence this Cataclysm", value: () => format_number(player.best_unleashed)},
         {label: () => "Longest-lasting Unleashed Essence", value: () => format_duration(player.all_time_best.unleash_seconds_left * 1000)},
         {label: () => "Total Quintessence earned", value: () => format_number(player.total_quintessence)},

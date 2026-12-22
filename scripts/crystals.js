@@ -140,10 +140,10 @@ function monitor_crystals() {
 }
 
 let crystal_growth_timer = null;
-const CRYSTAL_GROWTH_PERIOD_S = 60;
+const CRYSTAL_GROWTH_PERIOD_S = 30;
 // the Earth Minor's speed adds to Geological Activity's (only to speed, not to the Lattice's size)
 const get_crystal_growth_period_s = () => CRYSTAL_GROWTH_PERIOD_S / get_stability_multiplier()
-    / (get_geological_activity_multiplier() + get_earth_minor_lattice_speed_percent() / 100);
+    / (get_geological_activity_multiplier() + get_earth_minor_lattice_speed_percent() / 100) / get_earth_dominion_lattice_speed();
 
 function set_growth_cooldown() {
     crystal_growth_timer = new Date(now_ms() + get_crystal_growth_period_s() * 1000);
@@ -170,6 +170,9 @@ function crystal_growth_monitor() {
     else if (crystal_growth_timer < new Date(now_ms())) {
         player.extra_crystals += 1;
         add_minor_exp("earth", EARTH_GROWTH_EXP);
+        if (player.lord_realm === "earth" && are_crystals_on_cooldown()) {
+            player.rockstead_dark_growths += 1;
+        }
         set_growth_cooldown();
     }
 }
@@ -178,6 +181,9 @@ function crystals_tick(dt) {
     extend_burst_by_new_crystals(); // first: a burst that starts below already counts the current total
     monitor_crystals();
     crystal_growth_monitor();
+    if (player.bought_upgrades.includes("up003")) {
+        player.actuation_peak_steps = get_actuation_price_steps();
+    }
     if (are_crystals_generating) {
         crystal_streak_s += dt / 1000;
     }

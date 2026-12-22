@@ -7,12 +7,15 @@ const actives_list_element = document.getElementById("actives_list");
 const ACTIVES_TABS = {
     runes: {title: "Active runes", icon: shard_icon()},
     core: {title: "Elemental Core", icon: `<svg class="rune_icon infusion_icon" role="img" aria-label="elemental core"><use href="#infusion_icon"></use></svg>`},
+    dominion: {title: "Dominion", icon: `<svg class="rune_icon infusion_icon" role="img" aria-label="dominion"><use href="#crown_icon"></use></svg>`},
 };
 
 let actives_tab = "runes";
 let actives_rows_key = null;
 let actives_rows = [];
 let actives_core = null;
+let actives_dominion_buttons = {};
+let actives_dominion_hint = null;
 
 for (const [name, tab] of Object.entries(ACTIVES_TABS)) {
     const button = document.createElement("button");
@@ -23,6 +26,7 @@ for (const [name, tab] of Object.entries(ACTIVES_TABS)) {
     button.addEventListener("click", () => { actives_tab = name; });
     actives_tabs_element.appendChild(button);
 }
+const actives_dominion_tab_button = actives_tabs_element.querySelector('[data-tab="dominion"]');
 
 const actives_sort_element = document.getElementById("actives_sort");
 const actives_sort_buttons = actives_sort_element.querySelectorAll(".auto_buy_mode");
@@ -30,7 +34,6 @@ for (const button of actives_sort_buttons) {
     button.addEventListener("click", () => { player.actives_sort = button.dataset.sort; });
 }
 
-// by level, or by element (the alignment order) then level
 function compare_active_effects(a, b) {
     if (player.actives_sort === "element" && a.rune_name !== b.rune_name) {
         return ALIGNMENTS.indexOf(a.rune_name) - ALIGNMENTS.indexOf(b.rune_name);
@@ -48,6 +51,7 @@ function get_shown_active_effects() {
 // hidden, not removed, on the Core tab, so switching tabs doesn't move the panel's content
 function render_actives_sort() {
     actives_sort_element.style.visibility = actives_tab === "runes" ? "" : "hidden";
+    actives_sort_element.style.display = actives_tab === "dominion" ? "none" : ""; // no room kept: the hint heads it
     for (const button of actives_sort_buttons) {
         const is_selected = button.dataset.sort === player.actives_sort;
         button.classList.toggle("is_selected", is_selected);
@@ -60,8 +64,14 @@ function build_actives_list(effects) {
     actives_rows.forEach(row => row.size_hold.release());
     actives_rows = [];
     actives_core = null;
+    actives_dominion_buttons = {};
+    actives_dominion_hint = null;
     if (actives_tab === "core") {
         build_actives_core();
+        return;
+    }
+    if (actives_tab === "dominion") {
+        build_actives_dominion();
         return;
     }
     if (effects.length === 0) {
@@ -75,10 +85,15 @@ function build_actives_list(effects) {
         const button = create_activate_button(effect);
         element.appendChild(button);
         add_auto_active_listener(element, effect);
+        // no right-click on touch devices: a corner button, as in the rune lanes
+        const auto_button = is_touch_device ? create_corner_button("auto_active_button", "AUTO", () => toggle_auto_active(effect)) : null;
+        if (auto_button) {
+            element.appendChild(auto_button);
+        }
         actives_list_element.appendChild(element);
         // a row doesn't shrink when its text briefly wraps to fewer lines (values and "[next …]" come and go every
         // run), so the rows below don't jump
-        const row = {effect: effect, element: element, text_element: element.querySelector(".actives_row_text > span:last-child"), button: button, last_text: null};
+        const row = {effect: effect, element: element, text_element: element.querySelector(".actives_row_text > span:last-child"), button: button, auto_button, last_text: null};
         row.size_hold = create_size_hold(element, {
             measure: target => { target.style.minHeight = ""; return target.offsetHeight; }, // update re-applies the hold
             shrink_after_ms: SIZE_SHRINK_AFTER_MS,
@@ -109,6 +124,20 @@ function build_actives_core() {
         unleash_text_element: core_element.querySelector(".actives_flux"),
         pour_element,
     };
+}
+
+function build_actives_dominion() {
+    const element = document.createElement("div");
+    element.className = "actives_dominion";
+    actives_dominion_hint = document.createElement("p");
+    actives_dominion_hint.className = "realm_feature_hint dominion_hint";
+    element.appendChild(actives_dominion_hint);
+    for (const name of LORD_NAMES.filter(is_dominion_unlocked)) {
+        actives_dominion_buttons[name] = create_dominion_button(name,
+            `<img class="dominion_crown" src="assets/icons/${name}_crown.svg" alt="">DOMINION`);
+        element.appendChild(actives_dominion_buttons[name]);
+    }
+    actives_list_element.appendChild(element);
 }
 
 function render_actives_core() {
@@ -152,12 +181,18 @@ function actives_render() {
     if (!is_actives_panel_shown) {
         return;
     }
+    const unlocked_dominions = LORD_NAMES.filter(is_dominion_unlocked);
+    actives_dominion_tab_button.hidden = unlocked_dominions.length === 0;
+    actives_dominion_tab_button.classList.toggle("has_notification", actives_tab !== "dominion" && (is_dominion_pick_pending() || has_unseen_dominion()));
+    if (actives_dominion_tab_button.hidden && actives_tab === "dominion") {
+        actives_tab = "runes";
+    }
     for (const button of actives_tabs_element.children) {
         button.classList.toggle("is_active", button.dataset.tab === actives_tab);
     }
     render_actives_sort();
     const effects = actives_tab === "runes" ? get_shown_active_effects() : [];
-    const key = actives_tab + "|" + effects.map(effect => effect.id).join(",");
+    const key = actives_tab + "|" + (actives_tab === "dominion" ? unlocked_dominions : effects.map(effect => effect.id)).join(",");
     if (key !== actives_rows_key) {
         actives_rows_key = key;
         build_actives_list(effects);
@@ -170,6 +205,12 @@ function actives_render() {
     if (actives_core) {
         render_actives_core();
     }
+    if (actives_dominion_hint) {
+        set_html_if_changed(actives_dominion_hint, get_dominion_hint_html());
+    }
+    for (const [name, button] of Object.entries(actives_dominion_buttons)) {
+        render_dominion_button(name, button);
+    }
     for (const row of actives_rows) {
         const text = row.effect.get_short_text();
         if (text !== row.last_text) {
@@ -179,6 +220,9 @@ function actives_render() {
         }
         row.element.classList.toggle("is_off", !row.effect.is_unlocked());
         render_activate_button(row.effect, row.button);
+        if (row.auto_button) {
+            render_auto_button(row.effect, row.auto_button);
+        }
     }
     fit_actives_list();
 }

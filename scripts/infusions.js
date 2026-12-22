@@ -70,7 +70,7 @@ const INFUSION_COST_GROWTH = 2;
 function get_infusion_cost(id) {
     const infusion = INFUSIONS[id];
     return infusion.base_cost * Math.pow(INFUSION_COST_GROWTH, get_infusion_level(id))
-        / (has_remnant_upgrade("expand_3") ? get_defrag_multiplier() : 1) / get_air_crit_cost_divisor();
+        / (has_remnant_upgrade("expand_3") ? get_defrag_multiplier() : 1);
 }
 
 function get_infusion_per_level(id) {
@@ -78,9 +78,9 @@ function get_infusion_per_level(id) {
     return 1 + (INFUSIONS[id].get_per_level() - 1) * rune_multiplier;
 }
 
-// bonus levels (Lord offerings, earth 200, In Fusion) can be fractional; only bought levels set the cost
+// bonus levels (Lord offerings, earth 200, air 300, Ascendancy, In Fusion) can be fractional; only bought levels set the cost
 const get_flat_bonus_infusion_levels = id => get_offering_infusion_levels(id) + (id === "extend" ? get_earth_lv200_extend_levels() : 0)
-    + (is_infusion_available(id) ? get_stabilisation_levels() : 0);
+    + (is_infusion_available(id) ? get_stabilisation_levels() + get_air_gust_infusion_levels(id) + get_ascendancy_infusion_levels() : 0);
 // In Fusion's % applies to bought and flat bonus levels alike
 const get_bonus_infusion_levels = id => get_flat_bonus_infusion_levels(id) + (is_infusion_available(id)
     ? (get_infusion_level(id) + get_flat_bonus_infusion_levels(id)) * (get_stabilisation_level_multiplier() - 1) : 0);
@@ -97,7 +97,8 @@ const get_recharge_core_multiplier = () => get_infusion_multiplier("recharge");
 const get_extend_duration_multiplier = () => get_infusion_multiplier("extend");
 const get_best_rune_level_product = () => Object.values(player.all_time_best.rune_levels).reduce((product, level) => product * level, 1);
 const get_quintessence_per_sec = () => player.alignment
-    ? get_best_rune_level_product() / QUINTESSENCE_LEVEL_PRODUCT_DIVISOR * get_learn_2_quintessence_multiplier() : 0;
+    ? get_best_rune_level_product() / QUINTESSENCE_LEVEL_PRODUCT_DIVISOR * get_quintessence_multiplier() : 0;
+const get_quintessence_multiplier = () => get_learn_2_quintessence_multiplier() * get_feat_quintessence_multiplier();
 
 function quintessence_tick(dt) {
     const gained = get_quintessence_per_sec() * dt / 1000;
@@ -164,9 +165,9 @@ function get_quintessence_gain_html() {
         const is_record = level > 0 && level >= best(name);
         return `<td${is_record ? ` class="is_record"` : ""}>${format_number(level)}</td>`;
     };
-    const learn_2 = get_learn_2_quintessence_multiplier();
+    const total_multiplier = get_quintessence_multiplier();
     const factors = QUINTESSENCE_RUNES.map(name => format_number(best(name))).join(" × ");
-    const multiplier = learn_2 > 1 ? ` × ${format_number(learn_2, 2)}` : "";
+    const multiplier = total_multiplier > 1 ? ` × ${format_number(total_multiplier, 2)}` : "";
     return `<table class="quintessence_table">` +
         `<tr><th></th>${cells(name => `<td>${rune_icon(name)}</td>`)}</tr>` +
         `<tr><th>Now</th>${cells(now_cell)}</tr>` +
@@ -182,6 +183,18 @@ for (const card of infusion_cards) {
 
 const can_buy_infusion = id => is_infusion_available(id) && player.quintessence >= get_infusion_cost(id);
 
+function buy_max_infusions() {
+    const ids = Object.keys(INFUSIONS).filter(is_infusion_available);
+    while (ids.length > 0) {
+        const cheapest = ids.reduce((a, b) => get_infusion_cost(b) < get_infusion_cost(a) ? b : a);
+        if (!buy_infusion(cheapest)) {
+            return;
+        }
+    }
+}
+const infusions_buy_max_button = document.getElementById("infusions_buy_max");
+infusions_buy_max_button.onclick = buy_max_infusions;
+
 function infusions_render() {
     realm_button.classList.toggle("has_notification", is_core_section_shown && Object.keys(INFUSIONS).some(can_buy_infusion));
     if (!is_core_section_shown) {
@@ -189,5 +202,6 @@ function infusions_render() {
     }
     set_html_if_changed(quintessence_gain_element, get_quintessence_gain_html());
     set_text(quintessence_text_element, get_quintessence_text());
+    infusions_buy_max_button.disabled = !Object.keys(INFUSIONS).some(can_buy_infusion);
     render_infusion_cards(infusion_cards);
 }

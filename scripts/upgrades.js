@@ -33,9 +33,12 @@ const get_stability_multiplier = () => is_node_active("earth_1") ? STABILITY_MUL
 const REVERB_PER_CRYSTAL = 0.1;
 const get_reverb_per_crystal = () => (REVERB_PER_CRYSTAL + get_tribute_3_reverb_per_crystal()) * get_stability_multiplier();
 const ACTUATION_PERCENT_PER_POWER_UPGRADE = 5;
+const ACTUATION_DIVIDER_SHOWN_LOG10 = 12; // up to /1e12, then "extra bought"
 const get_actuation_percent = () => ACTUATION_PERCENT_PER_POWER_UPGRADE * get_stability_multiplier();
 // the discount as steps down the ×√2 price ladder: the same as ×(1 - percent)^upgrades, without a Decimal that outgrows any display
 const get_actuation_steps = () => get_power_upgrade_count() * Math.log(1 / (1 - get_actuation_percent() / 100)) / Math.log(crystal_cost_increment);
+// the best since crystals last reset: a temporary Power boost (Air 300 on Empower) mustn't leave the price above its reach
+const get_actuation_price_steps = () => Math.max(player.actuation_peak_steps, get_actuation_steps());
 
 const base_upgrades = {
     "up001": new Upgrade(
@@ -51,7 +54,7 @@ const base_upgrades = {
     ),
     "up003": new Upgrade(
         "Actuation",
-        () => `Crystals cost ${format_number(get_actuation_percent(), 2)}% less per Power upgrade. (multiplicative)`,
+        () => `Crystals cost ${format_number(get_actuation_percent(), 2)}% less per Power upgrade. (multiplicative, keeps its best)`,
         [new ResourceRequirement("Energy", 4e4)]
     ),
 
@@ -91,10 +94,11 @@ const runic_upgrades = {
 
 // Tribute 4 upgrades: shown only while that reward holds (sync_tribute_upgrades)
 const TAILWIND_TICKS_DIVISOR = 100;
-const IONIZATION_PERCENT_PER_LEVEL = 0.05;
-// crystal_streak_s resets on a real recharge, not an air 5 skip
-const get_ionization_percent = () => has_upgrade("air_up002") && are_crystals_generating
-    ? IONIZATION_PERCENT_PER_LEVEL * rune_level("air") * Math.cbrt(crystal_streak_s) : 0;
+// at air 150: +50% at 1K activations, +100% at 10K, +150% at 100K
+const IONIZATION_LEVEL_DIVISOR = 3;
+const IONIZATION_ACTIVATIONS_DIVISOR = 100;
+const get_ionization_percent = () => has_upgrade("air_up002")
+    ? rune_level("air") / IONIZATION_LEVEL_DIVISOR * Math.log10(1 + player.cataclysm_rune_activations / IONIZATION_ACTIVATIONS_DIVISOR) : 0;
 const air_tribute_upgrades = {
     "air_up001": new Upgrade(
         "Tailwind",
@@ -105,10 +109,10 @@ const air_tribute_upgrades = {
     ),
     "air_up002": new Upgrade(
         "Ionization",
-        "Essence unleashed grows while crystals stay active, resets on recharge",
+        "Essence unleashed bonus based on rune activations this Cataclysm",
         [new ResourceRequirement("Energy", 1e9)],
         "air",
-        `+(${IONIZATION_PERCENT_PER_LEVEL} × ${rune_icon("air")} × ∛seconds)%`
+        `+(${rune_icon("air")} / ${IONIZATION_LEVEL_DIVISOR} × log₁₀(1 + activations / ${IONIZATION_ACTIVATIONS_DIVISOR}))%`
     ),
     "air_up003": new Upgrade(
         "Alteration",
@@ -126,7 +130,8 @@ const get_ebb_and_flow_phase = () => (1 - Math.cos(2 * Math.PI * now_ms() / (EBB
 const get_ebb_and_flow_max_percent = () => has_upgrade("water_up002") ? EBB_AND_FLOW_PERCENT_PER_LEVEL * rune_level("water") : 0;
 const get_ebb_and_flow_core_percent = () => get_ebb_and_flow_max_percent() * get_ebb_and_flow_phase();
 const get_ebb_and_flow_unleash_percent = () => get_ebb_and_flow_max_percent() * (1 - get_ebb_and_flow_phase());
-const RESERVATION_BASE_CAPACITY_PER_INFUSION = 2500;
+const RESERVATION_BASE_CAPACITY_PER_INFUSION = 300;
+const RESERVATION_INFUSION_EXPONENT = 1.5;
 const water_tribute_upgrades = {
     "water_up001": new Upgrade(
         "Runic Expansion",
@@ -145,7 +150,7 @@ const water_tribute_upgrades = {
     ),
     "water_up003": new Upgrade(
         "Reservation",
-        `+[${format_number(RESERVATION_BASE_CAPACITY_PER_INFUSION)} × infusion levels] max Core Essence, before all multipliers`,
+        `+[${format_number(RESERVATION_BASE_CAPACITY_PER_INFUSION)} × infusion levels^${RESERVATION_INFUSION_EXPONENT}] max Core Essence, before all multipliers`,
         [new ResourceRequirement("Energy", 1e10)],
         "water"
     ),
@@ -225,7 +230,7 @@ function has_upgrade(upgrade_id) {
 }
 
 const get_runic_expansion_multiplier = () => has_upgrade("water_up001") ? 1 + Math.log10(1 + get_core_capacity() / RUNIC_EXPANSION_CAPACITY_DIVISOR) : 1;
-const get_reservation_base_capacity = () => has_upgrade("water_up003") ? RESERVATION_BASE_CAPACITY_PER_INFUSION * get_total_infusion_levels() : 0;
+const get_reservation_base_capacity = () => has_upgrade("water_up003") ? RESERVATION_BASE_CAPACITY_PER_INFUSION * Math.pow(get_total_infusion_levels(), RESERVATION_INFUSION_EXPONENT) : 0;
 const get_total_rune_levels = () => ["fire", "earth", "air", "water"].reduce((total, name) => total + rune_level(name), 0);
 const get_tailwind_exp_multiplier = () => has_upgrade("air_up001") ? 1 + Math.log10(1 + generator_speed / TAILWIND_TICKS_DIVISOR) : 1;
 const get_stone_carving_multiplier =() => has_upgrade("earth_up001") ? 1 + STONE_CARVING_EXP_PERCENT_PER_LEVEL / 100 * get_total_rune_levels() : 1;
@@ -255,7 +260,6 @@ function unlock_runic_upgrades() {
     Object.assign(currently_unlockable_upgrades, runic_upgrades);
 }
 
-// redraws only on a change
 function sync_tribute_upgrades() {
     let changed = false;
     for (const [alignment, upgrades] of Object.entries(TRIBUTE_4_UPGRADES)) {
@@ -286,7 +290,7 @@ function get_current_upgrade_effect(upgrade_id) {
         case "up002":
             return player.extra_crystals;
         case "up003":
-            return get_actuation_steps();
+            return get_actuation_price_steps();
         case "up004":
             return get_attunement_percent();
         case "up005":
@@ -316,6 +320,8 @@ if (!player.unlocked_goals.includes("go002")) {
     hide_element(min_speed_upgrade_element);
 }
 
+const LATTICE_NEXT_DECIMALS_BELOW_MS = 10000; // a fast Lattice would only flicker "1s"
+
 function format_upgrade_effect(upgrade_id) {
     const effect = get_current_upgrade_effect(upgrade_id);
     switch (upgrade_id) {
@@ -323,10 +329,17 @@ function format_upgrade_effect(upgrade_id) {
             return "Currently +" + format_number(effect, 2);
         case "up002": {
             const remaining_ms = get_crystal_growth_remaining_ms();
-            return "Currently +" + format_number(effect) + (remaining_ms === null ? "" : ` [next: ${Math.ceil(remaining_ms / 1000)}s]`);
+            const next = remaining_ms === null ? "" : remaining_ms < LATTICE_NEXT_DECIMALS_BELOW_MS
+                ? ` [next: ${(remaining_ms / 1000).toFixed(2)}s]` : ` [next: ${Math.ceil(remaining_ms / 1000)}s]`;
+            return "Currently +" + format_number(effect) + next;
         }
-        case "up003":
-            return `Currently: ${format_number(effect)} extra bought`;
+        case "up003": {
+            // the price divider reads well early; once huge, the steps it skips say more
+            const divider_log10 = effect * Math.log10(crystal_cost_increment);
+            return divider_log10 < ACTUATION_DIVIDER_SHOWN_LOG10
+                ? "Currently /" + format_number(Math.pow(10, divider_log10), 2)
+                : `Currently: ${format_number(effect)} extra bought`;
+        }
         case "up004":
             return "Currently +" + format_number(effect, 2) + "%";
         case "up006":
@@ -364,7 +377,6 @@ function format_upgrade_effect(upgrade_id) {
     return "Currently " + format_number(effect, 3);
 }
 
-// bought: its effect; unbought: its cost
 function get_upgrade_status_html(upgrade_id) {
     if (player.bought_upgrades.includes(upgrade_id)) {
         return `<p class="upgrade_effect">${format_upgrade_effect(upgrade_id)}</p>`;

@@ -7,6 +7,8 @@ const remnants_columns_element = document.getElementById("remnants_columns");
 const REMNANT_ROW_COSTS = [1, 5, 10, 20];
 const LEARN_1_EXP_PERCENT_PER_CATACLYSM = 10;
 const LEARN_2_QUINTESSENCE_PERCENT_PER_CATACLYSM = 5;
+const LEARN_4_QUINTESSENCE_EXPONENT = 0.05;
+const LEARN_4_QUINTESSENCE_DIVISOR = 2;
 // get_current (optional) replaces the price once bought; get_description: in place of description, for one that changes
 const REMNANT_SHOP = {
     expedite: {title: "EXPEDITE", items: [
@@ -29,10 +31,11 @@ const REMNANT_SHOP = {
         {id: "expand_2", description: `+${LEARN_2_QUINTESSENCE_PERCENT_PER_CATACLYSM}% Quintessence gain per Cataclysm (all time)`, cost: REMNANT_ROW_COSTS[1],
             get_current: () => `Currently ×${format_number(get_learn_2_quintessence_multiplier(), 2)}`},
         {id: "expand_3", description: "Defragmentation also affects Infusion costs", cost: REMNANT_ROW_COSTS[2]},
-        {id: "expand_4", description: "Auto-buy toggle for Infusions", cost: REMNANT_ROW_COSTS[3]},
+        {id: "expand_4", description: "Rune exp bonus based on unspent Quintessence", cost: REMNANT_ROW_COSTS[3],
+            hint: `×(1 + Quintessence^${LEARN_4_QUINTESSENCE_EXPONENT} / ${LEARN_4_QUINTESSENCE_DIVISOR})`,
+            get_current: () => `Currently ×${format_number(get_learn_4_exp_multiplier(), 2)}`},
     ]},
 };
-// the last one: its own wide card below the columns
 const REMNANT_CAPSTONE = {id: "auto_cataclysm", description: "Unlock auto-CATACLYSM", cost: 100};
 const REMNANT_ITEMS = Object.fromEntries([...Object.values(REMNANT_SHOP).flatMap(column => column.items), REMNANT_CAPSTONE].map(item => [item.id, item]));
 
@@ -46,6 +49,10 @@ function get_learn_1_exp_multiplier() {
 
 function get_learn_2_quintessence_multiplier() {
     return has_remnant_upgrade("expand_2") ? 1 + LEARN_2_QUINTESSENCE_PERCENT_PER_CATACLYSM / 100 * get_effective_cataclysms() : 1;
+}
+
+function get_learn_4_exp_multiplier() {
+    return has_remnant_upgrade("expand_4") ? 1 + Math.pow(player.quintessence, LEARN_4_QUINTESSENCE_EXPONENT) / LEARN_4_QUINTESSENCE_DIVISOR : 1;
 }
 
 function get_auto_active_text() {
@@ -62,7 +69,6 @@ function get_auto_active_text() {
     return `Currently: ${capitalize(effect.rune_name)}[${effect.unlock_level}]${group ? ` (Group ${group})` : ""}`;
 }
 
-// any row, in any order: only the price gates it
 function can_buy_remnant_upgrade(id) {
     return !has_remnant_upgrade(id) && player.realm_remnants >= REMNANT_ITEMS[id].cost;
 }
@@ -84,7 +90,8 @@ function create_remnant_card(item, parent) {
     card.innerHTML =
         `<p class="upgrade_description">${item.description ?? ""}</p>` +
         `<div class="upgrade_cost"><p>${realm_remnant_amount(format_number(item.cost))}</p></div>` +
-        `<p class="upgrade_effect"></p>`;
+        `<p class="upgrade_effect"></p>` +
+        (item.hint ? `<span class="hover_hint">${item.hint}</span>` : "");
     card.onclick = () => buy_remnant_upgrade(item.id);
     parent.appendChild(card);
     remnant_cards[item.id] = card;
@@ -116,7 +123,6 @@ const AUTO_BUY_TOGGLES = {
     min_speed: {is_engine: true, is_available: () => has_remnant_upgrade("automate_1") && are_speed_upgrades_unlocked()},
     crystals: {is_engine: true, is_available: () => has_remnant_upgrade("automate_2") && player.unlocked_goals.includes("go001")},
     upgrades: {is_engine: false, is_available: () => has_remnant_upgrade("automate_2")},
-    infusions: {is_engine: false, is_available: () => has_remnant_upgrade("expand_4")},
 };
 const is_auto_buying = key => player.auto_buy[key] && AUTO_BUY_TOGGLES[key].is_available();
 
@@ -134,35 +140,15 @@ function show_auto_buy_toggle(toggle, is_shown) {
 
 for (const [key, toggle] of Object.entries(AUTO_BUY_TOGGLES)) {
     toggle.element = document.getElementById(`${key}_auto_buy_toggle`);
-    const checkbox = document.getElementById(`${key}_auto_buy_checkbox`); // none for infusions
+    const checkbox = document.getElementById(`${key}_auto_buy_checkbox`);
     toggle.checkbox = checkbox;
-    if (checkbox) {
-        checkbox.checked = player.auto_buy[key];
-        checkbox.onchange = () => { player.auto_buy[key] = checkbox.checked; };
-    }
+    checkbox.checked = player.auto_buy[key];
+    checkbox.onchange = () => { player.auto_buy[key] = checkbox.checked; };
     toggle.is_shown = toggle.is_available();
     if (!toggle.is_shown) {
         show_auto_buy_toggle(toggle, false);
     }
 }
-
-const infusion_mode_buttons = document.querySelectorAll("#infusions_auto_buy_toggle .auto_buy_mode");
-function render_infusion_auto_mode() {
-    const mode = player.auto_buy.infusions ? "on" : "off";
-    for (const button of infusion_mode_buttons) {
-        const is_selected = button.dataset.mode === mode;
-        button.classList.toggle("is_selected", is_selected);
-        button.setAttribute("aria-checked", is_selected);
-        button.setAttribute("role", "radio");
-    }
-}
-for (const button of infusion_mode_buttons) {
-    button.onclick = () => {
-        player.auto_buy.infusions = button.dataset.mode === "on";
-        render_infusion_auto_mode();
-    };
-}
-render_infusion_auto_mode();
 
 const available_auto_buy_toggles = () => Object.entries(AUTO_BUY_TOGGLES).filter(([key, toggle]) => toggle.is_engine && toggle.is_available());
 const all_auto_buy_toggle = {
@@ -220,17 +206,6 @@ function auto_buy_upgrades() {
     }
 }
 
-const AUTO_BUY_INFUSIONS_MAX_PER_TICK = 1000;
-function auto_buy_infusions() {
-    const ids = Object.keys(INFUSIONS).filter(is_infusion_available);
-    for (let bought = 0; ids.length > 0 && bought < AUTO_BUY_INFUSIONS_MAX_PER_TICK; bought++) {
-        const cheapest = ids.reduce((a, b) => get_infusion_cost(b) < get_infusion_cost(a) ? b : a);
-        if (!buy_infusion(cheapest)) {
-            return;
-        }
-    }
-}
-
 const AUTO_BUY_SETTLE_ROUNDS = 4;
 
 // rarer buys first: Power auto-buy would otherwise spend every bit of Energy. Upgrades come first of all, as soon as
@@ -238,9 +213,6 @@ const AUTO_BUY_SETTLE_ROUNDS = 4;
 function remnants_tick() {
     if (is_auto_buying("upgrades")) {
         auto_buy_upgrades();
-    }
-    if (is_auto_buying("infusions")) {
-        auto_buy_infusions();
     }
     auto_buy_speed_upgrades();
     // Power lowers the crystal price (Actuation): repeat until neither buys, or each tick ends with crystals newly affordable

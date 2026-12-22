@@ -83,7 +83,8 @@ button, button>* {
     right: 0;
     transform: none;
     width: max-content;
-    max-width: 440px;
+    max-width: min(440px, calc(100vw - 48px)); /* phones: stays inside the screen's left edge */
+    box-sizing: border-box;
     padding: 4px 8px;
     white-space: normal;
     text-align: left;
@@ -267,10 +268,9 @@ button, button>* {
     display: none;
 }
 
-#infusions_auto_buy_toggle {
-    width: fit-content;
+#infusions_buy_max {
+    display: block;
     margin: 0 auto 8px;
-    cursor: default;
 }
 
 .auto_buy_modes {
@@ -387,6 +387,7 @@ button:hover > .hover_hint,
 #core_frame_holder:hover > .hover_hint,
 .tribute.is_open:hover > .hover_hint,
 .tribute.has_scaling_hint:hover > .hover_hint,
+.remnant_upgrade:hover > .hover_hint,
 .shard_bonus:hover > .hover_hint {
     display: block;
 }
@@ -476,10 +477,11 @@ button:hover > .hover_hint,
     text-align: center;
 }
 
+/* held at its widest (crystals.js), text centred in that room */
 #crystals_buy_max_label {
     display: inline-block;
     max-width: 100%;
-    text-align: left;
+    text-align: center;
 }
 
 /* min-width: room for "Recharging: 10.00", so the side columns don't change as the countdown changes length */
@@ -520,6 +522,7 @@ button:hover > .hover_hint,
         column-gap: 12px;
     }
     #energy_number, #farm_button, #speed { grid-column: 1 / -1; }
+    #farm_button { padding: 12px 14px; } /* twice the height: an easier thumb target */
     #speed { grid-row: 3; align-self: center; }
     #speed_upgrades { grid-column: 1; grid-row: 4 / 6; }
     #increment_section { grid-column: 2; grid-row: 4 / 6; }
@@ -589,6 +592,7 @@ button:hover > .hover_hint,
     font-size: 0.8em;
 }
 
+#collapse_passive_toggle[hidden],
 #tracked_challenge[hidden] {
     display: none;
 }
@@ -641,8 +645,27 @@ button:hover > .hover_hint,
     border-color: #7ddc81;
 }
 
+/* phones only, see the 600px rule */
+.tab_icon {
+    display: none;
+    width: 22px;
+    height: 22px;
+    margin: 0;
+    fill: none;
+    stroke: rgb(200, 200, 200);
+    stroke-width: 2.5;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+}
+
+.tabs button.is_active .tab_icon {
+    stroke: #7ddc81;
+}
+
 .tabs button.has_notification::after,
-.feats_view_button.has_notification::after {
+.feats_view_button.has_notification::after,
+.actives_tab_button.has_notification::after,
+.dominion_button.has_notification::after {
     content: "";
     position: absolute;
     top: 6px;
@@ -657,7 +680,8 @@ button:hover > .hover_hint,
 .sticky {
     position: fixed;
     top: 0;
-    width: 98.5%
+    width: 98.5%;
+    box-sizing: border-box; /* its padding stays inside, so it lines up with #resources_panel and the screen edge */
 }
 
 /* top bar: above all page content (incl. Condense particles, 10), below popups (20, 30) and the Cataclysm animation (40+) */
@@ -789,6 +813,215 @@ button:hover > .hover_hint,
     height: 40px;
     padding: 0;
     font-size: 22px; /* icon size: .rune_icon is 1em */
+}
+
+.actives_tab_button {
+    position: relative; /* for the notification dot */
+}
+
+.actives_tab_button[hidden] {
+    display: none;
+}
+
+.actives_dominion {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+    padding: 6px 0;
+}
+
+.actives_dominion > .dominion_button {
+    aspect-ratio: 1;
+    min-width: 0;
+    margin: 0;
+    padding: 8px;
+}
+
+.actives_dominion .dominion_label {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+}
+
+.dominion_crown {
+    width: 48px;
+    height: 48px;
+}
+
+/* hints open inward, over the other buttons, so they never widen the list */
+.actives_dominion > .dominion_button > .hover_hint {
+    transform: none;
+}
+
+.actives_dominion > .dominion_button:nth-child(odd of .dominion_button) > .hover_hint {
+    left: 0;
+    right: auto;
+}
+
+.actives_dominion > .dominion_button:nth-child(even of .dominion_button) > .hover_hint {
+    left: auto;
+    right: 0;
+}
+
+.actives_dominion > .dominion_button:nth-child(n + 3 of .dominion_button) > .hover_hint {
+    top: auto;
+    bottom: calc(100% + 4px);
+}
+
+.dominion_button {
+    position: relative; /* for the notification dot and the hover hint */
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 12px;
+    border-color: var(--core_bright); /* core_<element> on the button */
+    --sweep_colour: var(--core_bright);
+    transition: opacity 0.2s, box-shadow 0.2s;
+}
+
+.dominion_button.is_selected {
+    border-color: var(--sweep_colour);
+    background-color: color-mix(in srgb, var(--sweep_colour) 30%, transparent);
+    box-shadow: 0 0 10px color-mix(in srgb, var(--sweep_colour) 60%, transparent);
+}
+
+.dominion_button.is_selected > .dominion_orbit {
+    display: block;
+}
+
+.dominion_orbit rect {
+    --orbit_colour: color-mix(in srgb, var(--sweep_colour) 65%, white);
+    fill: none;
+    stroke: var(--orbit_colour);
+    stroke-width: 2;
+    stroke-dasharray: 18 82;
+    filter: drop-shadow(0 0 3px var(--orbit_colour));
+    animation: auto_active_orbit 2.5s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .dominion_button.is_selected > .dominion_orbit {
+        display: none;
+    }
+}
+
+.dominion_button.is_unchosen {
+    opacity: 0.85;
+}
+
+/* its parts, not the whole button, so its hint stays readable */
+.dominion_button.is_dimmed {
+    opacity: 1;
+    border-color: color-mix(in srgb, var(--sweep_colour) 60%, transparent);
+}
+
+.dominion_button.is_dimmed > .dominion_label,
+.dominion_button.is_dimmed::before {
+    opacity: 0.6;
+}
+
+/* full strength to read its effects */
+.dominion_button.is_unchosen:enabled:hover {
+    opacity: 1;
+}
+
+.dominion_button:disabled {
+    background-color: transparent; /* the dimming and the sweep say it */
+}
+
+.dominion_button::before {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: calc(var(--dominion_cooldown, 0) * 100%);
+    margin: 0;
+    background-color: color-mix(in srgb, var(--sweep_colour) 30%, transparent);
+    border-radius: inherit;
+    pointer-events: none;
+}
+
+.dominion_button > .dominion_label {
+    position: relative; /* over the sweep */
+}
+
+.dominion_button > .hover_hint {
+    border-color: var(--core_bright);
+}
+
+.dominion_hint {
+    grid-column: 1 / -1; /* across the stacked layout's grid */
+    margin: 0;
+    text-align: center;
+}
+
+#lords_dominion_hint {
+    position: relative;
+    z-index: 3; /* over the fog sheets and edge fade, as #lords_switcher */
+    text-align: center;
+}
+
+/* always below: above, the first one is clipped by the Actives list */
+.dominion_button > .hover_hint {
+    top: calc(100% + 4px);
+    bottom: auto;
+    white-space: normal;
+    width: max-content;
+    max-width: 240px;
+}
+
+.dominion_button:hover > .hover_hint {
+    display: block;
+}
+
+/* its hint over the next button, also while the opacity transition still traps it in the button's layer */
+.dominion_button:hover {
+    z-index: 5;
+}
+
+/* over the top of the picture, like the offering at its foot, so the challenges stay in line across Lords */
+.lord_scene > .lord_dominion {
+    inset: 4% 0 auto 0;
+    z-index: 3;
+    display: flex;
+    justify-content: center;
+    pointer-events: none;
+}
+
+.lord_scene > .lord_dominion[hidden] {
+    display: none;
+}
+
+.lord_dominion > .dominion_button {
+    pointer-events: auto;
+    border-color: var(--lord_colour);
+    background-color: color-mix(in srgb, var(--lord_colour) 15%, transparent);
+    --sweep_colour: var(--lord_colour);
+}
+
+.lord_dominion > .dominion_button.is_dimmed {
+    border-color: color-mix(in srgb, var(--lord_colour) 60%, transparent);
+    background-color: color-mix(in srgb, var(--lord_colour) 9%, transparent);
+}
+
+.lord_dominion > .dominion_button.is_selected {
+    background-color: color-mix(in srgb, var(--lord_colour) 40%, transparent);
+}
+
+.lord_dominion .dominion_label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.lord_dominion .dominion_crown {
+    width: 22px;
+    height: 22px;
+}
+
+.lord_dominion > .dominion_button > .hover_hint {
+    border-color: var(--lord_colour);
 }
 
 .actives_tab_button.is_active {
@@ -945,17 +1178,67 @@ button:hover > .hover_hint,
 }
 
 /* gutters too thin: stack under the goal box instead */
-@media (max-width: 1250px) {
+@media (max-width: 1350px) {
     #actives_panel, #cataclysm_panel {
         position: static;
         width: 50%;
         margin: 0 auto 1%;
+    }
+
+    /* wide, with rune Actives side by side: one per row grows tall and leaves the sides empty */
+    #actives_panel {
+        width: 90%;
+    }
+
+    #actives_list:has(> .actives_row) {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+        column-gap: 16px;
+        overflow: hidden; /* clips the first grid row's separators (margin-top below) */
+    }
+
+    /* every row's separator, so a grid row reads alike; each sits over the row above */
+    #actives_list:has(> .actives_row) > .actives_row {
+        border-top: 2px solid darkgray;
+        margin-top: -2px;
+        /* not stretched to the grid row: each row's held height must be its own, or neighbours hold each other tall */
+        align-self: start;
+    }
+
+    /* the other tabs keep their side-panel size instead of stretching across */
+    #actives_panel .actives_core {
+        max-width: 480px;
+        margin: 0 auto;
+    }
+
+    #actives_panel .actives_dominion {
+        max-width: 400px;
+        margin: 0 auto;
     }
 }
 
 /* fold controls: phones only */
 .fold_header, .fold_toggle {
     display: none;
+}
+
+/* 8 top-bar buttons at 12% each, plus padding, outgrow the bar: let them share it */
+@media (max-width: 1550px) {
+    #main_tabs button {
+        flex: 1 1 auto;
+        min-width: 0;
+        padding: 15px 6px;
+        margin: 3px;
+        font-size: clamp(0.8em, 1.1vw, 1em);
+    }
+}
+
+/* 4 Knowledge nodes across a narrow screen */
+@media (max-width: 800px) {
+    #research_tab #research_tree { gap: 70px; } /* #research_tab: beats the later base rules */
+    #research_tree .research_layer { gap: 50px; }
+    .research_layer > .research_node:first-child:not(:last-child) > .hover_hint { left: 0; transform: none; }
+    .research_layer > .research_node:last-child:not(:first-child) > .hover_hint { left: auto; right: 0; transform: none; }
 }
 
 @media (max-width: 600px) {
@@ -1010,13 +1293,19 @@ button:hover > .hover_hint,
         margin: 3px;
     }
 
-    /* the top bar: buttons sized to their labels, so "Knowledge" / "Settings" stay inside their borders */
+    /* the top bar: icons instead of labels */
     #main_tabs button {
-        flex: 1 1 auto;
+        flex: 1 1 0;
         min-width: 0;
-        padding: 12px 4px;
+        padding: 10px 0;
         margin: 2px;
-        font-size: 0.8em;
+        line-height: 0;
+    }
+    #main_tabs .tab_icon {
+        display: inline-block;
+    }
+    #main_tabs .tab_label {
+        display: none;
     }
 
     /* 2 feats per row: four 150px cards don't fit */
@@ -1027,12 +1316,6 @@ button:hover > .hover_hint,
     #feats_grid .feat:nth-child(even) > .hover_hint { left: auto; right: 0; transform: none; }
     /* hidden secret feats break odd/even, so these hints stay card-wide */
     #secret_feats_grid .feat > .hover_hint { max-width: 100%; }
-
-    /* 4 research nodes across a phone */
-    #research_tab #research_tree { gap: 70px; } /* #research_tab: beats the later base rules */
-    #research_tree .research_layer { gap: 50px; }
-    .research_layer > .research_node:first-child:not(:last-child) > .hover_hint { left: 0; transform: none; }
-    .research_layer > .research_node:last-child:not(:first-child) > .hover_hint { left: auto; right: 0; transform: none; }
 
     .foldable.is_folded .fold_header {
         margin-bottom: 0;
@@ -1061,7 +1344,6 @@ button:hover > .hover_hint,
     transition: border-color 1s, box-shadow 1s; /* glows in alongside its decrypt */
 }
 
-/* like a bought Remnant upgrade, in the goals' green */
 #goals_grid > .is_completed {
     border: 1px solid rgba(76, 175, 80, 0.6);
     box-shadow: inset 0 0 12px rgba(76, 175, 80, 0.25);
@@ -1168,6 +1450,10 @@ button.feats_view_button.is_selected {
     margin-left: -10%;
 }
 
+.feat_image.has_white_background {
+    background: white;
+}
+
 .feat_art::after {
     content: "";
     position: absolute;
@@ -1223,6 +1509,10 @@ button.feats_view_button.is_selected {
     z-index: 4;
     white-space: normal;
     text-align: center;
+}
+
+.feat_formula {
+    display: block;
 }
 
 .feat .feat_reward {
@@ -1546,7 +1836,7 @@ button.feats_view_button.is_selected {
 }
 
 /* held at its inactive width (keep_widest_chip_width): the shorter running text sits in the middle */
-.rune_effect_row.is_active .rune_effect_text {
+.rune_effect_row.is_width_held .rune_effect_text {
     text-align: center;
 }
 
@@ -1740,7 +2030,6 @@ button.feats_view_button.is_selected {
     right: 4px;
 }
 
-/* a crit's running value (Air Minor), × its casts, in its rune's colour */
 .rune_crit_value {
     color: var(--crit_color);
     font-weight: bold;
@@ -1752,7 +2041,6 @@ button.feats_view_button.is_selected {
 .rune_crit_air { --crit_color: #cfe6ff; }
 .rune_crit_water { --crit_color: #5aa8ff; }
 
-/* Fire Minor Lv 5: this Active's next cast crits; embers flicker around it until then */
 .rune_effect_button.is_fire_first_crit {
     border-color: var(--crit_color);
     animation: fire_first_crit_flicker 1.1s ease-in-out infinite alternate;
@@ -1765,7 +2053,6 @@ button.feats_view_button.is_selected {
     100% { box-shadow: 0 0 10px #ff6a26, 0 -7px 14px color-mix(in srgb, #ffd08a 75%, transparent), inset 0 0 8px color-mix(in srgb, #ff7a3d 60%, transparent); }
 }
 
-/* an Active that crits: a ring off its button and a rising "×N" */
 .rune_crit_burst {
     display: none;
     position: absolute;
@@ -1782,7 +2069,7 @@ button.feats_view_button.is_selected {
     animation: rune_crit_ring 600ms ease-out forwards;
 }
 
-.rune_crit_burst_text {
+.rune_crit_flyer {
     position: absolute;
     right: -4px;
     bottom: 100%;
@@ -1791,9 +2078,7 @@ button.feats_view_button.is_selected {
     color: var(--crit_color);
     text-shadow: 0 0 6px var(--crit_color);
     white-space: nowrap;
-}
-
-.rune_crit_burst.is_playing .rune_crit_burst_text {
+    pointer-events: none;
     animation: rune_crit_rise 800ms ease-out forwards;
 }
 
@@ -1803,9 +2088,9 @@ button.feats_view_button.is_selected {
 }
 
 @keyframes rune_crit_rise {
-    from { transform: translateY(6px); opacity: 1; }
+    from { transform: translate(var(--flyer_x, 0), 6px); opacity: 1; }
     60% { opacity: 1; }
-    to { transform: translateY(-14px); opacity: 0; }
+    to { transform: translate(var(--flyer_x, 0), -14px); opacity: 0; }
 }
 
 @keyframes rune_crit_fade {
@@ -1815,7 +2100,7 @@ button.feats_view_button.is_selected {
 
 @media (prefers-reduced-motion: reduce) {
     .rune_crit_burst.is_playing,
-    .rune_crit_burst.is_playing .rune_crit_burst_text {
+    .rune_crit_flyer {
         animation-name: rune_crit_fade;
     }
 }
@@ -1824,7 +2109,7 @@ button.feats_view_button.is_selected {
     margin-left: 6px;
 }
 
-.auto_active_orbit {
+.auto_active_orbit, .dominion_orbit {
     display: none;
     position: absolute;
     inset: -1px; /* the rect's edge on the middle of the 2px border */
@@ -1856,6 +2141,11 @@ button.feats_view_button.is_selected {
     .rune_effect_button.is_auto {
         border-color: var(--auto_color, #ffd75e);
         box-shadow: 0 0 6px var(--auto_color, #ffd75e);
+    }
+
+    .auto_cast_paused .rune_effect_button.is_auto {
+        border-color: rgb(130, 130, 130);
+        box-shadow: none;
     }
 
     .rune_effect_button.is_auto > .auto_active_orbit {
@@ -2079,6 +2369,14 @@ button.feats_view_button.is_selected {
     letter-spacing: 0.2em;
 }
 
+#loading_screen_speed_up {
+    padding: 4px 12px;
+}
+
+#loading_screen_speed_up[hidden] {
+    display: none;
+}
+
 #loading_screen_activate:disabled {
     border-color: darkgray;
     color: darkgray;
@@ -2119,6 +2417,29 @@ button.feats_view_button.is_selected {
     margin-bottom: 0;
 }
 
+#rune_crit_chance {
+    position: relative; /* for its hover hint */
+    width: fit-content;
+    margin: 4px auto 0;
+    font-size: 0.9em;
+    color: rgb(170, 170, 170);
+    cursor: help;
+}
+
+#rune_crit_chance[hidden] {
+    display: none;
+}
+
+#rune_crit_chance > .hover_hint {
+    width: max-content;
+    max-width: 320px;
+    white-space: normal;
+}
+
+#rune_crit_chance:hover > .hover_hint {
+    display: block;
+}
+
 #auto_cast_modes {
     position: relative;
     display: flex;
@@ -2133,8 +2454,33 @@ button.feats_view_button.is_selected {
     display: none;
 }
 
-#auto_cast_modes:hover > .hover_hint {
+#auto_cast_modes.has_modes:hover:not(:has(#auto_cast_pause:hover)) > .hover_hint {
     display: block;
+}
+
+#auto_cast_modes:not(.has_modes) :is(.auto_cast_mode_button, .auto_cast_modes_colon) {
+    display: none;
+}
+
+#auto_cast_modes:not(.has_count) .auto_cast_count_wrap {
+    display: none;
+}
+
+#auto_cast_pause {
+    padding: 2px 8px;
+    font-size: 12px;
+    background: black;
+    border: 1px solid rgb(110, 110, 110);
+}
+
+#auto_cast_pause.is_selected {
+    border-color: rgb(200, 200, 200);
+}
+
+.auto_cast_paused .auto_active_orbit rect {
+    animation-play-state: paused;
+    stroke: rgb(130, 130, 130);
+    filter: none;
 }
 
 .auto_cast_mode_button {
@@ -3016,7 +3362,52 @@ html.cataclysm_anim_playing #main_tabs {
 }
 
 #alignment_glow.is_visible {
-    opacity: 0.225;
+    opacity: 0.25;
+}
+
+/* below the top bar (top set by lords.js as the bar resizes) */
+#dominion_eyes {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    overflow: hidden;
+    opacity: 0;
+    pointer-events: none;
+    transform-origin: 50% 0; /* the flash grows downwards, so the Lord's top stays under the resource bar */
+}
+
+/* past the window's edges: felt more than seen */
+/* --box_top (lords.js): the drawing's empty margin above it, as a share of the scene's height, pulled up out of view */
+#dominion_eyes > svg {
+    --width: min(150vw, 180vh);
+    flex: none;
+    width: var(--width);
+    margin: calc(-1 * var(--box_top, 0) * var(--width) * 460 / 680) 0 0; /* LORD_SCENE_HEIGHT / LORD_SCENE_WIDTH */
+    filter: blur(2px);
+    transform-origin: 50% calc(var(--box_top, 0) * 100%);
+}
+
+/* out of a haze in the Lord's own colour, then sinking back: no white, no full opacity */
+#dominion_eyes.is_flashing {
+    z-index: 50;
+    animation: dominion_eyes_emerge 1.8s ease-in-out forwards;
+}
+
+@keyframes dominion_eyes_emerge {
+    0% { opacity: 0; transform: scale(1.08); filter: blur(12px); }
+    40% { opacity: 0.3; transform: scale(1.03); filter: blur(0) drop-shadow(0 0 20px var(--eyes_colour, white)); }
+    60% { opacity: 0.26; }
+    100% { opacity: 0; transform: scale(1); filter: blur(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #dominion_eyes.is_flashing {
+        z-index: -1;
+        animation: none;
+    }
 }
 
 .cataclysm_choice .alignment_icon {
@@ -3033,6 +3424,26 @@ html.cataclysm_anim_playing #main_tabs {
 }
 
 .cataclysm_choice.is_selected {
+    border-color: white;
+    box-shadow: 0 0 12px rgba(255, 255, 255, 0.6);
+}
+
+#cataclysm_stay {
+    display: block;
+    margin: 0 auto 12px;
+    padding: 6px 14px;
+    transition: opacity 0.2s, box-shadow 0.2s;
+}
+
+#cataclysm_stay[hidden] {
+    display: none;
+}
+
+#cataclysm_stay.is_dimmed {
+    opacity: 0.4;
+}
+
+#cataclysm_stay.is_selected {
     border-color: white;
     box-shadow: 0 0 12px rgba(255, 255, 255, 0.6);
 }
@@ -3375,7 +3786,6 @@ html.cataclysm_anim_playing #main_tabs {
     z-index: 2;
 }
 
-/* the experiment: the try-on's drifting smoke over a dark box, faded out at its edges */
 #lords_tab.is_smoky {
     background-color: #030305;
 }
@@ -3465,7 +3875,7 @@ html.cataclysm_anim_playing #main_tabs {
 
 .lord_card {
     display: grid;
-    grid-row: span 6;
+    grid-row: span 6; /* the picture, 5 challenges */
     grid-template-rows: subgrid;
     margin: 0;
 }
@@ -3663,7 +4073,7 @@ html.cataclysm_anim_playing #main_tabs {
     box-shadow: none;
 }
 
-@media (max-width: 1700px) {
+@media (max-width: 1500px) {
     #lords_grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
         max-width: 1100px;
@@ -3696,7 +4106,6 @@ html.cataclysm_anim_playing #main_tabs {
     margin: 5px;
 }
 
-/* the AUTO switch at normal text size */
 .settings_toggle {
     width: fit-content;
     margin: 10px auto;
@@ -3744,7 +4153,7 @@ html.cataclysm_anim_playing #main_tabs {
 
 .minor_card {
     display: grid;
-    grid-row: span 4;
+    grid-row: span 5; /* stage, plate, level effects, lvl 5, lvl 10 */
     grid-template-rows: subgrid;
     align-content: start;
 }
@@ -3753,7 +4162,13 @@ html.cataclysm_anim_playing #main_tabs {
     margin: 4px 0;
 }
 
-.minor_card.is_locked {
+.minor_card.is_locked .minor_portrait {
+    border: 2px dashed rgb(55, 55, 55);
+    background: none;
+    box-shadow: none;
+}
+
+.minor_card.is_locked .minor_portrait > * {
     visibility: hidden;
 }
 
@@ -3817,6 +4232,7 @@ html.cataclysm_anim_playing #main_tabs {
     pointer-events: none;
 }
 
+/* --mass_x/y: on the drawing's weight, not its box centre (minors.js MINOR_ARTS mass) */
 .minor_aura {
     background: radial-gradient(circle at calc(50% + var(--mass_x, 0%)) calc(50% + var(--mass_y, 0%)),
         color-mix(in srgb, var(--minor_color) 45%, transparent) 0%, transparent var(--aura_radius, 40%));
@@ -3846,22 +4262,14 @@ html.cataclysm_anim_playing #main_tabs {
     animation-direction: reverse;
 }
 
-/* --mass_x/y: on the drawing's weight, not its box centre (minors.js MINOR_ART_MASS_OFFSETS) */
-.minor_stage > .minor_core {
-    left: calc(50% + var(--mass_x, 0%));
-    top: calc(50% + var(--mass_y, 0%));
-    width: var(--core_size, 20%);
-    height: var(--core_size, 20%);
-    margin: calc(var(--core_size, 20%) / -2) 0 0 calc(var(--core_size, 20%) / -2);
-    border-radius: 50%;
-    background: radial-gradient(circle, var(--minor_highlight) 0%, var(--minor_highlight) 12%, color-mix(in srgb, var(--minor_color) 60%, transparent) 40%, transparent 70%);
-    opacity: var(--core_opacity, 1);
-    animation: minor_twinkle 2.2s ease-in-out infinite;
+.minor_body {
     will-change: transform;
 }
 
-.minor_body {
-    will-change: transform;
+/* the body, then the haze over it, then the eyes shining through (minors.js get_minor_body_html) */
+.minor_body > * {
+    position: absolute;
+    inset: 0;
 }
 
 .minor_body svg {
@@ -3869,6 +4277,39 @@ html.cataclysm_anim_playing #main_tabs {
     width: 100%;
     height: 100%;
     overflow: visible;
+}
+
+/* a still radial mask over an even base and two fog sheets that drift by transform only, so nothing repaints.
+   --haze: its thickness at this level */
+.minor_haze {
+    --haze_colour: color-mix(in srgb, var(--minor_color) 16%, #050507);
+    -webkit-mask-image: radial-gradient(var(--haze_rx) var(--haze_ry) at calc(50% + var(--mass_x, 0%)) calc(50% + var(--mass_y, 0%)), #000 0%, #000 35%, transparent 100%);
+    mask-image: radial-gradient(var(--haze_rx) var(--haze_ry) at calc(50% + var(--mass_x, 0%)) calc(50% + var(--mass_y, 0%)), #000 0%, #000 35%, transparent 100%);
+    opacity: var(--haze);
+}
+
+.minor_haze_base {
+    position: absolute;
+    inset: 0;
+    background: var(--haze_colour);
+    opacity: 0.7;
+}
+
+.minor_haze_sheet {
+    position: absolute;
+    inset: -100%;
+    background: var(--haze_colour);
+    -webkit-mask: var(--research_fog) 0 0 / 110px 110px repeat;
+    mask: var(--research_fog) 0 0 / 110px 110px repeat;
+    animation: minor_haze_drift 26s linear infinite;
+    will-change: transform;
+}
+
+.minor_haze_sheet.is_second {
+    -webkit-mask-size: 170px 170px;
+    mask-size: 170px 170px;
+    opacity: 0.8;
+    animation: minor_haze_drift_back 38s linear infinite;
 }
 
 .minor_particles i {
@@ -3955,8 +4396,9 @@ html.cataclysm_anim_playing #main_tabs {
 }
 
 @keyframes minor_spin { to { transform: rotate(360deg); } }
+@keyframes minor_haze_drift { to { transform: translate(110px, -110px); } }
+@keyframes minor_haze_drift_back { to { transform: translate(-170px, 0); } }
 @keyframes minor_aura_pulse { 0%, 100% { opacity: var(--aura_opacity, 0.2); } 50% { opacity: calc(var(--aura_opacity, 0.2) * 0.65); } }
-@keyframes minor_twinkle { 0%, 100% { transform: scale(0.88); } 50% { transform: scale(1.1); } }
 @keyframes minor_flicker { 0%, 100% { transform: scale(1, 1); } 25% { transform: scale(1.025, 0.975); } 55% { transform: scale(0.98, 1.035); } 80% { transform: scale(1.01, 0.99); } }
 @keyframes minor_bob { 0%, 100% { transform: translateY(-1.6%); } 50% { transform: translateY(1.6%); } }
 @keyframes minor_sway { 0%, 100% { transform: translateX(-2%) rotate(-2deg); } 50% { transform: translateX(2%) rotate(2deg); } }
@@ -3982,11 +4424,10 @@ html.cataclysm_anim_playing #main_tabs {
     }
 }
 
-/* the framed card: the Minor, its name and its exp; an outer border, a thin inner one inset from it */
-/* the card's 4 rows (Minor | exp | level effects | milestones) are the grid's, so every section lines up across cards */
+/* the card's 5 rows (Minor | exp | level effects | lvl 5 | lvl 10) are the grid's, so every section lines up across cards */
 .minor_portrait {
     display: grid;
-    grid-row: span 4;
+    grid-row: span 5;
     grid-template-rows: subgrid;
     row-gap: 0;
     position: relative;
@@ -4012,7 +4453,6 @@ html.cataclysm_anim_playing #main_tabs {
     margin: 4px 0;
 }
 
-/* what the level gives, set apart from how exp is gained: its own tinted band, in the Minor's highlight */
 .minor_level_effects, .minor_milestones {
     padding: 6px 10px;
     border-top: 1px solid color-mix(in srgb, var(--minor_color) 45%, transparent);
@@ -4020,17 +4460,66 @@ html.cataclysm_anim_playing #main_tabs {
     color: var(--minor_highlight);
 }
 
+/* a row each, shared across the cards: every lvl 5 as tall as the tallest */
 .minor_milestones {
+    display: grid;
+    grid-row: span 2;
+    grid-template-rows: subgrid;
+    row-gap: 0;
     border-radius: 0 0 9px 9px;
 }
 
 .minor_milestone {
-    margin: 4px 0;
-    opacity: 0.4;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    padding: 6px 0;
 }
 
-.minor_milestone.is_reached {
-    opacity: 1;
+/* the global * rule centres every element, so each part needs it */
+.minor_milestone_body, .minor_milestone_body > * {
+    text-align: left;
+}
+
+.minor_milestone + .minor_milestone {
+    border-top: 1px dotted color-mix(in srgb, var(--minor_color) 45%, transparent);
+}
+
+.minor_milestone_badge {
+    flex: none;
+    margin: 0;
+    padding: 1px 6px;
+    min-width: 6ch; /* lvl 5 as wide as lvl 10, so the texts line up */
+    font-size: 0.75em;
+    white-space: nowrap;
+    border: 1px solid var(--minor_color);
+    border-radius: 4px;
+    color: var(--minor_highlight);
+}
+
+.minor_milestone.is_reached .minor_milestone_badge {
+    background-color: var(--minor_color);
+    color: black;
+}
+
+.minor_milestone_body {
+    margin: 0;
+}
+
+.minor_milestone:not(.is_reached) .minor_milestone_body {
+    opacity: 0.45;
+}
+
+.minor_milestone_value {
+    display: block;
+    margin-top: 2px;
+    font-size: 0.85em;
+    opacity: 0.75;
+}
+
+.minor_milestone_value[hidden] {
+    display: none;
 }
 
 .minor_milestone:not(.is_reached):hover > .hover_hint {
@@ -4066,6 +4555,7 @@ html.cataclysm_anim_playing #main_tabs {
 .minor_bar_fill {
     position: absolute;
     inset: 0 auto 0 0;
+    margin: 0;
     background: rgb(110, 110, 110);
 }
 
@@ -4390,7 +4880,9 @@ html.cataclysm_anim_playing #main_tabs {
     translate: -50% 0;
 }
 
+/* Ascendancy's: wide enough for one line per shard */
 .research_panel_bottom {
+    width: 240px;
     top: calc(100% + 16px);
     left: 50%;
     translate: -50% 0;

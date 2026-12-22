@@ -19,7 +19,8 @@ const get_fire_tribute_5_formula = () => `Essence unleashed ×${format_number(ge
     `<br>+${format_number(get_fire_t5_cataclysm_part(), 2)} this Cataclysm ${fire_t5_part_formula(FIRE_T5_CATACLYSM_WEIGHT)}`;
 const WATER_UNLEASH_CORE_BASE = 1e5;
 const WATER_UNLEASH_LOG_BASE = 5;
-const EARTH_UNLEASH_POWER_UPGRADES_DIVISOR = 100;
+const EARTH_UNLEASH_POWER_UPGRADES_DIVISOR = 10;
+const EARTH_UNLEASH_POWER_UPGRADES_EXPONENT = 0.4;
 const AIR_UNLEASH_TICKS_DIVISOR = 200;
 const get_air_tribute_5_multiplier = () => 1 + Math.log10(1 + generator_speed / AIR_UNLEASH_TICKS_DIVISOR);
 const AIR_TRIBUTE_5_FORMULA = `×(1 + log10(1 + ticks/sec / ${AIR_UNLEASH_TICKS_DIVISOR}))`;
@@ -61,16 +62,19 @@ setup_unleash_button(document.getElementById("elemental_core"), false, false);
 
 const get_unleashed_units = () => player.unleashed / UNLEASH_SCALE;
 
-// Confluence: exponent + GAIN × h / (h + HALF), h = hours in this Cataclysm
-const CONFLUENCE_EXPONENT_GAIN = 0.045;
-const CONFLUENCE_HALF_HOURS = 2;
+// Confluence: exponent + GAIN / P × log10(1 + (h / HOURS)^P), h = hours in this Cataclysm. P only softens the
+// start: past a few HOURS it is GAIN × log10(h / HOURS) whatever P is
+const CONFLUENCE_EXPONENT_GAIN = 0.03;
+const CONFLUENCE_HOURS = 0.1;
+const CONFLUENCE_START_POWER = 2;
 const get_cataclysm_hours = () => Math.max(0, now_ms() - player.cataclysm_started_at) / 3.6e6;
 const get_unleash_exponent = () => {
     if (!is_node_active("merge_2")) {
         return UNLEASH_EXPONENT;
     }
     const hours = get_cataclysm_hours();
-    return UNLEASH_EXPONENT + CONFLUENCE_EXPONENT_GAIN * hours / (hours + CONFLUENCE_HALF_HOURS);
+    return UNLEASH_EXPONENT + CONFLUENCE_EXPONENT_GAIN / CONFLUENCE_START_POWER
+        * Math.log10(1 + Math.pow(hours / CONFLUENCE_HOURS, CONFLUENCE_START_POWER));
 };
 const get_unleash_power_multiplier = () => 1 + Math.pow(get_unleashed_units(), get_unleash_exponent());
 // the best pool this Cataclysm, so Overflow never shrinks as the pool drains
@@ -78,16 +82,17 @@ const get_best_unleash_power_multiplier = () => 1 + Math.pow(player.best_unleash
 const get_research_unleash_exp_multiplier = () => is_node_active("origin") ? Math.sqrt(get_unleash_power_multiplier()) : 1;
 const TRIBUTE_5_DURATION_FACTORS = {
     water: () => 1 + Math.log(Math.max(1, get_core_capacity() / WATER_UNLEASH_CORE_BASE)) / Math.log(WATER_UNLEASH_LOG_BASE),
-    earth: () => 1 + Math.sqrt(get_power_upgrade_count() / EARTH_UNLEASH_POWER_UPGRADES_DIVISOR),
+    earth: () => 1 + Math.pow(get_power_upgrade_count() / EARTH_UNLEASH_POWER_UPGRADES_DIVISOR, EARTH_UNLEASH_POWER_UPGRADES_EXPONENT),
 };
 const TRIBUTE_5_DURATION_FORMULAS = {
     water: `×(1 + log₅(max Core Essence / ${format_number(WATER_UNLEASH_CORE_BASE)}))`,
-    earth: `×(1 + √(Power upgrades / ${EARTH_UNLEASH_POWER_UPGRADES_DIVISOR}))`,
+    earth: `×(1 + (Power upgrades / ${EARTH_UNLEASH_POWER_UPGRADES_DIVISOR})^${EARTH_UNLEASH_POWER_UPGRADES_EXPONENT})`,
 };
 // slows both parts of the drain: B ÷ this, H × this
 function get_unleash_duration_multiplier() {
     return Object.entries(TRIBUTE_5_DURATION_FACTORS).reduce(
-        (total, [alignment, factor]) => total * (has_tribute_reward(alignment, 4) ? factor() : 1), get_extend_duration_multiplier() * get_feat_unleash_duration_multiplier());
+        (total, [alignment, factor]) => total * (has_tribute_reward(alignment, 4) ? factor() : 1),
+        get_extend_duration_multiplier() * get_feat_unleash_duration_multiplier() * get_earth_dominion_unleash_duration_multiplier());
 }
 const get_unleash_half_life_s = () => UNLEASH_BASE_HALF_LIFE_S * get_unleash_duration_multiplier();
 const get_unleash_flat_drain_per_sec = () => UNLEASH_BASE_DRAIN_PER_SEC / get_unleash_duration_multiplier();
@@ -109,7 +114,8 @@ function get_unleash_seconds_left() {
 // for display, at the current fill; unleash() itself splits a pour by where it comes from
 function get_unleash_pour_multiplier() {
     let multiplier = get_tribute_5_pour_multiplier() * (1 + get_ebb_and_flow_unleash_percent() / 100) * get_fire_torrent_multiplier()
-        * (1 + get_ionization_percent() / 100) * get_merge_4_unleash_multiplier();
+        * (1 + get_ionization_percent() / 100) * get_merge_4_unleash_multiplier() * get_fire_dominion_pour_multiplier()
+        * get_ascendancy_unleash_multiplier();
     if (has_upgrade("fire_up002") && player.core_fill < THERMAL_PRESSURE_CORE_SHARE * get_core_capacity()) {
         multiplier *= get_thermal_pressure_unleash_multiplier();
     }
@@ -131,7 +137,8 @@ function unleash(amount) {
         counted += overlap(0, THERMAL_PRESSURE_CORE_SHARE * capacity) * (get_thermal_pressure_unleash_multiplier() - 1);
     }
     const gained = counted * get_tribute_5_pour_multiplier() * (1 + get_ebb_and_flow_unleash_percent() / 100) * get_fire_torrent_multiplier()
-        * (1 + get_ionization_percent() / 100) * get_merge_4_unleash_multiplier();
+        * (1 + get_ionization_percent() / 100) * get_merge_4_unleash_multiplier() * get_fire_dominion_pour_multiplier()
+        * get_ascendancy_unleash_multiplier();
     player.unleashed += gained;
     player.total_unleashed += gained;
     player.unleashed_this_cataclysm += gained;
@@ -152,7 +159,7 @@ function auto_unleash_tick(dt) {
     if (get_auto_unleash_mode() !== "full" || !is_unleash_available() || is_unleash_held || !capacity || !is_core_full(dt)) {
         return;
     }
-    const amount = capacity * Number(player.auto_unleash_full_percent) / 100;
+    const amount = Math.min(player.core_fill, capacity * Number(player.auto_unleash_full_percent) / 100);
     unleash(amount);
     player.core_fill -= amount;
     if (player.auto_unleash_full_percent === "100") {
