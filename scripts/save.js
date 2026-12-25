@@ -1,11 +1,12 @@
 "use strict";
 
 const SAVE_KEY = "primordial_elements_save";
-const SAVE_VERSION = 1;
+const SAVE_VERSION = 2;
 const AUTOSAVE_INTERVAL_MS = 10000;
 
 let is_leaving_without_save = false; // set by import/reset so the page-close autosave doesn't undo them
 let offline_since = null;
+let is_offline_capped = false;
 
 const SKIP_OFFLINE_SETTING_KEY = "primordial_elements_skip_offline_on_import";
 const SKIP_OFFLINE_ONCE_KEY = "primordial_elements_skip_offline_once";
@@ -155,6 +156,11 @@ function migrate_save(data) {
         while (data.player.tributes.length < 6) {
             data.player.tributes.push(0);
         }
+    }
+    // saves from before the long-run Remnant nerfs: their first catch-up is capped (loop.js)
+    if (version === 1) {
+        is_offline_capped = true;
+        version = 2;
     }
     data.version = version;
 }

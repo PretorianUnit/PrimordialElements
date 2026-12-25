@@ -7,6 +7,8 @@ const CATCH_UP_MAX_STEPS = 12 * 60 * 60 * 1000 / CATCH_UP_MIN_STEP_MS; // absenc
 const OFFLINE_POPUP_MIN_MS = 60 * 1000;
 const CATCH_UP_SLICE_MS = 30;
 const LONG_GAP_MS = 60 * 1000;
+const OFFLINE_CAP_MS = 3 * 24 * 60 * 60 * 1000; // saves from before SAVE_VERSION 2
+const OFFLINE_CAP_MESSAGE = "UPDATE DETECTED<br>EXCESS INACTIVITY DISCARDED";
 
 let last_tick = Date.now();
 let is_catching_up = false;
@@ -111,13 +113,13 @@ function hide_loading_screen() {
 
 // in slices so the page can paint the progress in between; keeps chasing the clock, since the time spent
 // calculating gets replayed too
-function advance_time_in_slices(from_ms, to_ms, on_done) {
+function advance_time_in_slices(from_ms, to_ms, on_done, message = null) {
     is_catching_up = true;
     catch_up_step_multiplier = 1;
     const step_ms = Math.max(CATCH_UP_MIN_STEP_MS, (to_ms - from_ms) / CATCH_UP_MAX_STEPS);
     let time = from_ms;
     const messages = get_catch_up_messages();
-    const decrypt_at = make_progress_decrypter(messages[Math.floor(Math.random() * messages.length)]);
+    const decrypt_at = make_progress_decrypter(message ?? messages[Math.floor(Math.random() * messages.length)]);
     const on_auto_cataclysm = create_auto_cataclysm_skipper(from_ms);
     const run_slice = () => {
         const slice_end = performance.now() + CATCH_UP_SLICE_MS;
@@ -230,6 +232,15 @@ function shift_saved_times(delta_ms) {
     crystals_active_untill += delta_ms;
 }
 
+// unlike skipping offline on Import, the discarded time doesn't count as time in this Cataclysm either
+function discard_offline_time(delta_ms) {
+    shift_saved_times(delta_ms);
+    player.cataclysm_started_at += delta_ms;
+    if (player.water_undertow_at !== null) {
+        player.water_undertow_at += delta_ms;
+    }
+}
+
 // a new game has no saved state: the defaults stay
 function restore_engine_state() {
     const state = player.engine_state;
@@ -246,7 +257,7 @@ function restore_engine_state() {
 function catch_up_offline(on_done) {
     restore_engine_state();
     const now = Date.now();
-    const from = offline_since;
+    let from = offline_since;
     if (from === null || now - from <= 0) {
         on_done(Date.now());
         return;
@@ -256,13 +267,19 @@ function catch_up_offline(on_done) {
         on_done(Date.now());
         return;
     }
+    let message = null;
+    if (is_offline_capped && now - from > OFFLINE_CAP_MS) {
+        discard_offline_time(now - OFFLINE_CAP_MS - from);
+        from = now - OFFLINE_CAP_MS;
+        message = OFFLINE_CAP_MESSAGE;
+    }
     const before = get_progress_snapshot();
     advance_time_in_slices(from, now, caught_up_to => {
         if (now - from >= OFFLINE_POPUP_MIN_MS) {
             show_offline_popup(now - from, before, get_progress_snapshot());
         }
         on_done(caught_up_to);
-    });
+    }, message);
 }
 
 function render() {
