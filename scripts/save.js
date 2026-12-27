@@ -39,8 +39,8 @@ function set_mouseover_mode(enabled) {
     is_mouseover_mode = enabled;
     mouseover_mode_checkbox.checked = enabled;
     if (!enabled) {
+        release_latched_hold();
         mouseover_hold_stops.forEach(stop => stop());
-        latched_hold = null;
     }
     try {
         localStorage.setItem(MOUSEOVER_MODE_KEY, enabled ? "1" : "0");
@@ -49,10 +49,10 @@ function set_mouseover_mode(enabled) {
 }
 mouseover_mode_checkbox.onchange = () => set_mouseover_mode(mouseover_mode_checkbox.checked);
 
-// touch devices: the same setting, as tap-to-toggle holding (see add_mouseover_hold)
+// touch devices: the same setting, as tap mode (see add_mouseover_hold)
 if (is_touch_device) {
-    document.getElementById("mouseover_mode_label").textContent = "Tap mode: tapping toggles holding";
-    document.getElementById("welcome_hover_label").textContent = "Tapping toggles holding";
+    document.getElementById("mouseover_mode_label").textContent = "Tap mode: a tap keeps holding until your next tap";
+    document.getElementById("welcome_hover_label").textContent = "A tap keeps holding until your next tap";
     document.querySelectorAll(".hold_mode_short").forEach(element => { element.textContent = "tap-to-hold"; });
 }
 
@@ -214,6 +214,7 @@ function reload_without_saving() {
 const save_status_object = document.getElementById("save_status");
 const save_file_name_input = document.getElementById("save_file_name");
 const import_file_input = document.getElementById("import_file_input");
+const save_text_input = document.getElementById("save_text");
 const DEFAULT_SAVE_FILE_NAME = "primordial_elements";
 
 function set_save_status(text) {
@@ -240,13 +241,30 @@ function export_save() {
 }
 
 async function export_save_to_clipboard() {
+    const code = encode_save();
+    save_text_input.value = code;
     try {
-        await navigator.clipboard.writeText(encode_save());
+        await navigator.clipboard.writeText(code);
         set_save_status("Save copied to clipboard");
     }
     catch (error) {
-        set_save_status("Couldn't copy to clipboard");
+        set_save_status("Couldn't copy to clipboard — copy it from the box");
     }
+}
+
+async function load_save_from_paste() {
+    let code = save_text_input.value.trim();
+    if (!code) {
+        try {
+            code = (await navigator.clipboard.readText()).trim();
+        }
+        catch (error) {}
+    }
+    if (!code) {
+        set_save_status("Paste a save into the box first");
+        return;
+    }
+    load_save_code(code, "That text isn't a readable save");
 }
 
 function import_save() {
@@ -255,9 +273,12 @@ function import_save() {
 }
 
 async function import_save_file(file) {
-    const code = await file.text();
+    load_save_code(await file.text(), `${file.name} isn't a readable save`);
+}
+
+function load_save_code(code, unreadable_status) {
     if (!decode_save(code)) {
-        set_save_status(`${file.name} isn't a readable save`);
+        set_save_status(unreadable_status);
         return;
     }
     if (!confirm("Load this save? Your current progress will be replaced.")) {
@@ -290,6 +311,7 @@ function hard_reset() {
 document.getElementById("save_now_button").onclick = save_now;
 document.getElementById("export_button").onclick = export_save;
 document.getElementById("export_clipboard_button").onclick = export_save_to_clipboard;
+document.getElementById("load_paste_button").onclick = load_save_from_paste;
 document.getElementById("import_button").onclick = import_save;
 import_file_input.addEventListener("change", () => {
     if (import_file_input.files[0]) {

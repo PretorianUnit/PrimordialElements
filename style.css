@@ -500,6 +500,13 @@ button:hover > .hover_hint,
     }
     #generator { column-gap: 8px; }
     .speed_upgrade button, #increment_upgrade_button { width: 15ch; font-size: 0.8em; }
+    /* as wide as the Power button and in its text size, so it fits whatever cost the button fits */
+    #power_buy_max_button { width: 100%; font-size: 0.8em; padding: 2px 4px 4px; }
+    #power_buy_max_noun_holder { display: none; } /* "Buy 5": no room for "upgrades" */
+    /* no room beside the Power button: its AUTO goes under the drawer (contents lets order move it past the drawer) */
+    #increment_upgrade { display: contents; }
+    #power_auto_buy_toggle { position: static; order: 1; flex-direction: row; gap: 6px; margin-top: 6px; }
+    #power_auto_buy_toggle .auto_buy_caption { position: static; transform: none; }
     #crystals_shop { column-gap: 4px; }
     #crystals_buy { font-size: 0.85em; }
     #crystals_amount, #crystal_timer { font-size: 0.85em; }
@@ -527,7 +534,6 @@ button:hover > .hover_hint,
     #speed_upgrades { grid-column: 1; grid-row: 4 / 6; }
     #increment_section { grid-column: 2; grid-row: 4 / 6; }
     #all_auto_buy_toggle { grid-column: 1 / -1; grid-row: 6; flex-direction: row; gap: 6px; margin-top: 6px; }
-    #power_auto_buy_toggle { display: none; } /* no room beside the Power button: AUTO ALL covers it */
 }
 
 /* shrink-wrapped, so it moves when its text changes width and set_text_gliding can glide it */
@@ -2024,10 +2030,53 @@ button.feats_view_button.is_selected {
     color: var(--auto_color, #ffd75e);
 }
 
-.rune_study_button {
+.rune_study_button, .core_info_button {
     position: absolute;
     top: 4px;
     right: 4px;
+}
+
+#core_frame_holder.is_hint_shown > .hover_hint {
+    display: block;
+}
+
+/* touch: a tap leaves :hover behind, and a tap on the Core holds Unleash; its INFO button shows the formula instead */
+@media (hover: none) {
+    #core_frame_holder:not(.is_hint_shown):hover > .hover_hint {
+        display: none;
+    }
+}
+
+/* touch devices, tap mode: marks the held spot (tap_scope_render) */
+#tap_scope {
+    position: fixed;
+    width: 36px;
+    height: 36px;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    z-index: 1000;
+}
+
+#tap_scope[hidden] {
+    display: none;
+}
+
+#tap_scope svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    fill: none;
+    stroke: #7ddc81;
+    stroke-width: 1.5;
+    animation: tap_scope_spin 3s linear infinite;
+}
+
+@keyframes tap_scope_spin {
+    to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #tap_scope svg { animation: none; }
 }
 
 .rune_crit_value {
@@ -2402,6 +2451,15 @@ button.feats_view_button.is_selected {
 @keyframes held_glow_pulse {
     from { box-shadow: inset 0 0 4px rgb(155, 38, 218), 0 0 2px rgb(155, 38, 218); }
     to   { box-shadow: inset 0 0 18px rgb(155, 38, 218), 0 0 12px rgb(155, 38, 218); }
+}
+
+/* touch: no browser flash or focus ring on tap, which looked like a hold that didn't start */
+button {
+    -webkit-tap-highlight-color: transparent;
+}
+
+#farm_button:focus:not(:focus-visible) {
+    outline: none;
 }
 
 #farm_button.is_focused {
@@ -2902,7 +2960,7 @@ html.cataclysm_anim_playing #main_tabs {
 
 .shard_bonus {
     position: relative;
-    white-space: nowrap;
+    max-width: 100%;
 }
 
 #shard_bonuses_list > p {
@@ -4101,7 +4159,8 @@ html.cataclysm_anim_playing #main_tabs {
     width: 70%;
 }
 
-#save_buttons button {
+#save_buttons button,
+#save_text_buttons button {
     padding: 10px 15px;
     margin: 5px;
 }
@@ -4137,6 +4196,22 @@ html.cataclysm_anim_playing #main_tabs {
 }
 
 #save_file_name:focus {
+    outline: none;
+}
+
+#save_text {
+    display: block;
+    margin: 10px auto 0;
+    width: 100%;
+    max-width: 60ch;
+    height: 6em;
+    resize: vertical;
+    color: black;
+    text-align: left;
+    word-break: break-all;
+}
+
+#save_text:focus {
     outline: none;
 }
 

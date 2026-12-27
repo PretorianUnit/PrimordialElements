@@ -109,11 +109,11 @@ function get_crystal_burst_seconds() {
     return get_total_crystals() * get_crystal_seconds_per_crystal();
 }
 
+// generator_tick can start a burst before crystals_tick runs: syncing the total stops those crystals extending it again
 function activate_crystals() {
-    const activation_seconds = get_crystal_burst_seconds();
-
+    last_total_crystals = get_total_crystals();
     are_crystals_generating = true;
-    crystals_active_untill = now_ms() + activation_seconds * 1000;
+    crystals_active_untill = now_ms() + get_crystal_burst_seconds() * 1000;
 }
 
 function monitor_crystals() {

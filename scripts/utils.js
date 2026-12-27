@@ -371,30 +371,98 @@ function set_buy_button(button, buy) {
 }
 
 const mouseover_hold_stops = [];
-let latched_hold = null; // touch devices: {element, stop} of the one thing a tap left held
+// touch devices, tap mode: a tap on a holdable holds it until the next tap anywhere; swipes (scrolling) keep it
+const touch_holdables = new Map(); // element → {start, stop}
+let latched_hold = null; // {element, start, stop, offset_x, offset_y}: offsets are the tap point in the element's box
+const TAP_SLOP_PX = 10;
+let tap_start_x = 0;
+let tap_start_y = 0;
+let tap_moved = false;
+const tap_scope_element = document.getElementById("tap_scope");
 
 function release_latched_hold() {
     latched_hold?.stop();
     latched_hold = null;
+    tap_scope_element.hidden = true;
+}
+
+// after every touchend listener: the elements' own ones (and the Engine's window one) release their normal hold
+function restore_latched_hold() {
+    setTimeout(() => latched_hold?.start());
+}
+
+function find_touch_holdable(target) {
+    for (let element = target; element; element = element.parentElement) {
+        if (touch_holdables.has(element)) {
+            return element;
+        }
+    }
+    return null;
+}
+
+// capture: corner buttons stop their touches propagating
+if (is_touch_device) {
+    window.addEventListener("touchstart", event => {
+        tap_start_x = event.changedTouches[0].clientX;
+        tap_start_y = event.changedTouches[0].clientY;
+        tap_moved = false;
+    }, {capture: true, passive: true});
+    window.addEventListener("touchmove", event => {
+        const touch = event.changedTouches[0];
+        if (Math.hypot(touch.clientX - tap_start_x, touch.clientY - tap_start_y) > TAP_SLOP_PX) {
+            tap_moved = true;
+        }
+    }, {capture: true, passive: true});
+    window.addEventListener("touchend", event => {
+        if (!is_mouseover_mode) {
+            return;
+        }
+        if (tap_moved || event.target.closest?.(".corner_button")) {
+            restore_latched_hold();
+            return;
+        }
+        const element = find_touch_holdable(event.target);
+        if (element !== latched_hold?.element) {
+            release_latched_hold();
+        }
+        if (!element) {
+            return;
+        }
+        event.preventDefault(); // no emulated mouse events after the tap: their mouseup would release the latch
+        const rect = element.getBoundingClientRect();
+        const touch = event.changedTouches[0];
+        latched_hold = {element, ...touch_holdables.get(element), offset_x: touch.clientX - rect.left, offset_y: touch.clientY - rect.top};
+        restore_latched_hold();
+        tap_scope_render();
+    }, {capture: true, passive: false});
+    window.addEventListener("touchcancel", () => {
+        if (is_mouseover_mode) {
+            restore_latched_hold();
+        }
+    }, {capture: true});
+}
+
+function tap_scope_render() {
+    if (!latched_hold) {
+        return;
+    }
+    const {element} = latched_hold;
+    if (!element.isConnected) {
+        release_latched_hold(); // the actives panel rebuilds its Unleash button
+        return;
+    }
+    const rect = element.getBoundingClientRect();
+    tap_scope_element.hidden = rect.width === 0 && rect.height === 0;
+    tap_scope_element.style.left = `${rect.left + latched_hold.offset_x}px`;
+    tap_scope_element.style.top = `${rect.top + latched_hold.offset_y}px`;
 }
 
 // Mouseover mode: hovering holds. Call after the element's own hold listeners, so a click's mouseup re-holds.
-// On touch devices there's no hover, so instead a tap latches the hold until the next tap on it or on another holdable
+// On touch devices there's no hover: it becomes tap mode (above)
 function add_mouseover_hold(element, start, stop) {
     mouseover_hold_stops.push(stop);
     if (is_touch_device) {
-        element.addEventListener("touchend", event => {
-            if (!is_mouseover_mode) {
-                return;
-            }
-            event.preventDefault(); // no emulated mouse events after the tap: their mouseup would release the latch
-            const was_latched = latched_hold?.element === element;
-            release_latched_hold();
-            if (!was_latched) {
-                latched_hold = {element, stop};
-                setTimeout(start); // after every other touchend listener, which release the normal hold
-            }
-        });
+        touch_holdables.set(element, {start, stop});
         return;
     }
     element.addEventListener("mouseenter", () => {

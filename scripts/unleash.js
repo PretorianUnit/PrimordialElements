@@ -53,12 +53,25 @@ function setup_unleash_button(button, has_hint = true, allow_mouseover = true) {
     for (const event_name of ["mouseup", "mouseleave", "touchend", "touchcancel"]) {
         button.addEventListener(event_name, () => { is_unleash_held = false; });
     }
-    if (allow_mouseover) {
+    if (allow_mouseover || is_touch_device) { // a tap is deliberate, unlike a mouse passing over the Core
         add_mouseover_hold(button, () => { is_unleash_held = can_unleash(); }, () => { is_unleash_held = false; });
     }
 }
 setup_unleash_button(unleash_button);
 setup_unleash_button(document.getElementById("elemental_core"), false, false);
+
+// touch devices: a tap on the Core holds Unleash, so its formula has its own button instead of the tap's sticky :hover
+if (is_touch_device) {
+    const core_frame_holder = document.getElementById("core_frame_holder");
+    const core_info_button = create_corner_button("core_info_button", "INFO", () => core_frame_holder.classList.toggle("is_hint_shown"));
+    core_info_button.hidden = false;
+    core_frame_holder.appendChild(core_info_button);
+    window.addEventListener("touchend", event => {
+        if (!core_info_button.contains(event.target)) {
+            core_frame_holder.classList.remove("is_hint_shown");
+        }
+    }, {capture: true, passive: true});
+}
 
 const get_unleashed_units = () => player.unleashed / UNLEASH_SCALE;
 

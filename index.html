@@ -152,7 +152,7 @@
                                     </button>
                                     <label id="power_auto_buy_toggle" class="auto_buy_toggle"><span class="auto_buy_caption">AUTO</span><input type="checkbox" id="power_auto_buy_checkbox"><span class="auto_buy_switch"></span></label>
                                 </div>
-                                <button id="power_buy_max_button" class="buy_max_drawer">Buy <span id="power_buy_max_count">0</span> <span id="power_buy_max_noun">upgrades</span><br><span id="power_buy_max_cost"></span> Energy</button>
+                                <button id="power_buy_max_button" class="buy_max_drawer">Buy <span id="power_buy_max_count">0</span><span id="power_buy_max_noun_holder"> <span id="power_buy_max_noun">upgrades</span></span><br><span id="power_buy_max_cost"></span> Energy</button>
                             </div>
                         </div>
 
@@ -396,11 +396,15 @@
                 <div id="save_buttons">
                     <button id="save_now_button">Save now</button>
                     <button id="export_button">Export</button>
-                    <button id="export_clipboard_button">Copy to clipboard</button>
                     <button id="import_button">Import</button>
                     <button id="reset_button">Hard reset</button>
                 </div>
                 <label id="save_file_setting">Export file name: <input type="text" id="save_file_name" placeholder="primordial_elements" spellcheck="false">.txt</label>
+                <textarea id="save_text" spellcheck="false" placeholder="Paste a save here"></textarea>
+                <div id="save_text_buttons">
+                    <button id="export_clipboard_button">Copy to clipboard</button>
+                    <button id="load_paste_button">Load from paste</button>
+                </div>
                 <input type="file" id="import_file_input" accept=".txt,text/plain" hidden>
                 <label id="skip_offline_setting" class="auto_buy_toggle auto_buy_toggle_inline settings_toggle"><input type="checkbox" id="skip_offline_checkbox"><span class="auto_buy_switch"></span>Don't calculate offline progress on Import</label>
                 <label id="mouseover_mode_setting" class="auto_buy_toggle auto_buy_toggle_inline settings_toggle"><input type="checkbox" id="mouseover_mode_checkbox"><span class="auto_buy_switch"></span><span id="mouseover_mode_label">Mouseover mode: hovering acts as holding</span></label>
@@ -435,6 +439,9 @@
 
         <div id="upgrade_tooltip" class="hover_hint" hidden></div>
 
+        <div id="tap_scope" hidden aria-hidden="true">
+            <svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15"/><path d="M18 6v6M18 24v6M6 18h6M24 18h6"/></svg>
+        </div>
         <script src="scripts/vendor/break_infinity.min.js"></script>
         <script src="scripts/utils.js"></script>
         <script src="scripts/save.js"></script>

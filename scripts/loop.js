@@ -288,6 +288,7 @@ function render() {
         return;
     }
     generator_render();
+    tap_scope_render();
     crystals_render();
     upgrades_render();
     runes_render();
