@@ -60,8 +60,8 @@ const LORD_DECRYPT_COSTS = [1000, 5000, 25000, 1e6, 1e8]; // by row; rows withou
 // a TBD requirement (also in challenges that only have their reward so far) has nothing to decrypt
 const get_lord_decrypt_cost = (name, index) =>
     LORD_CHALLENGES[name][index].get_requirement === TBD_LORD_CHALLENGE.get_requirement ? null : LORD_DECRYPT_COSTS[index] ?? null;
-// translated a tenth at a time, each for a tenth of the price: a fixed share of its characters (the same for everyone)
-const LORD_DECRYPT_STEPS = 10;
+// translated a fifth at a time, each for a fifth of the price: a fixed share of its characters (the same for everyone)
+const LORD_DECRYPT_STEPS = 5;
 const get_lord_decrypt_step_cost = (name, index) => {
     const cost = get_lord_decrypt_cost(name, index);
     return cost === null ? null : cost / LORD_DECRYPT_STEPS;

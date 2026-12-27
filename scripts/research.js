@@ -61,7 +61,7 @@ const RESEARCH_NODES = [
         get_current: () => `Currently ×${format_number(get_extension_remnant_multiplier(), 2)} ${realm_remnant_icon()} gain`},
     {id: "fire_2", requires: ["apex"], shards: {}, elements: ["fire"], reach: [{type: "cataclysms", amount: 10000}], name: "Wildfire",
         description: `Gain more ${realm_remnant_icon()} based on total Cataclysms`,
-        get_current: () => `Currently +${format_number(Math.floor(get_wildfire_percent()))}% ${realm_remnant_icon()} gain`},
+        get_current: () => `Currently ×${format_number(get_wildfire_bonus(), 2)} ${realm_remnant_icon()} gain`},
     {id: "earth_2", requires: ["apex"], shards: {}, elements: ["earth"], reach: [{type: "unleash_seconds_left", amount: 6 * 3600}], name: "Bedrock",
         description: `Gain more ${realm_remnant_icon()} based on Unleashed Essence time left`,
         get_current: () => `Currently ×${format_number(get_bedrock_bonus(), 2)} ${realm_remnant_icon()} gain`},
@@ -177,7 +177,7 @@ const RESEARCH_NODES_BY_ID = Object.fromEntries(RESEARCH_NODES.map(node => [node
 // is_node_researched for the tree itself
 const is_node_on_in_realm = node => !node.is_off_in_realm && get_node_elements(node).includes(player.lord_realm);
 const is_node_active = id => is_node_researched(id) && (!player.lord_realm || is_node_on_in_realm(RESEARCH_NODES_BY_ID[id]));
-const get_wildfire_percent = () => 100 * Math.sqrt(get_effective_cataclysms() / WILDFIRE_FULL_CATACLYSMS);
+const get_wildfire_bonus = () => 1 + Math.sqrt(get_effective_cataclysms() / WILDFIRE_FULL_CATACLYSMS);
 const get_bedrock_bonus = () => 1 + Math.pow(get_unleash_seconds_left() / 3600 / BEDROCK_HOURS_DIVISOR, BEDROCK_EXPONENT);
 const get_tempest_bonus = () => 1 + Math.pow(player.cataclysm_rune_activations / TEMPEST_ACTIVATIONS_DIVISOR, TEMPEST_EXPONENT);
 const get_deluge_bonus = () => 1 + Math.pow(Math.log2(1 + player.unleashed_this_cataclysm / DELUGE_SCALE) / DELUGE_DOUBLINGS_DIVISOR, DELUGE_EXPONENT);
@@ -195,7 +195,7 @@ const get_rune_level_product = () => ALIGNMENTS.reduce((product, name) => produc
 const get_extension_remnant_multiplier = () =>
     Math.pow(Math.log10(10 + get_rune_level_product() / EXTENSION_REMNANT_PRODUCT_SCALE), 2);
 const get_research_remnant_multiplier = () => (is_node_active("apex") ? get_extension_remnant_multiplier() : 1)
-    * (is_node_active("fire_2") ? 1 + get_wildfire_percent() / 100 : 1)
+    * (is_node_active("fire_2") ? get_wildfire_bonus() : 1)
     * (is_node_active("earth_2") ? get_bedrock_bonus() : 1)
     * (is_node_active("air_2") ? get_tempest_bonus() : 1)
     * (is_node_active("water_2") ? get_deluge_bonus() : 1);

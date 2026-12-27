@@ -1,7 +1,7 @@
 "use strict";
 
 const SAVE_KEY = "primordial_elements_save";
-const SAVE_VERSION = 2;
+const SAVE_VERSION = 3;
 const AUTOSAVE_INTERVAL_MS = 10000;
 
 let is_leaving_without_save = false; // set by import/reset so the page-close autosave doesn't undo them
@@ -161,6 +161,15 @@ function migrate_save(data) {
     if (version === 1) {
         is_offline_capped = true;
         version = 2;
+    }
+    // Lord translations went from 10 steps to 5 at double the price; a half-paid step counts as whole
+    if (version === 2) {
+        for (const steps of Object.values(data.player?.lord_decrypt_steps ?? {})) {
+            for (const index of Object.keys(steps)) {
+                steps[index] = Math.ceil(steps[index] / 2);
+            }
+        }
+        version = 3;
     }
     data.version = version;
 }

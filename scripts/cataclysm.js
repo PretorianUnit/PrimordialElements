@@ -317,7 +317,7 @@ function render_cataclysm_preview(enabled) {
     }
     else {
         const energy = get_cataclysm_energy();
-        const next_text = target_energy => `[next: ${format_number(target_energy.sub(energy).ceil())} Energy]`;
+        const next_text = target_energy => `[next: ${format_number(Decimal.max(1, target_energy.sub(energy).ceil()))} Energy]`;
         const gain = get_elemental_shard_gain(energy);
         const remnant_gain = enabled ? get_cataclysm_remnant_gain(energy) : 0; // the feats' base Remnants count only once it's allowed
         const remnants_amount = realm_remnant_amount(`+${format_number(remnant_gain)}`);

@@ -95,10 +95,11 @@ const runic_upgrades = {
 // Tribute 4 upgrades: shown only while that reward holds (sync_tribute_upgrades)
 const TAILWIND_TICKS_DIVISOR = 100;
 // at air 150: +50% at 1K activations, +100% at 10K, +150% at 100K
+const IONIZATION_BASE_PERCENT = 10;
 const IONIZATION_LEVEL_DIVISOR = 3;
 const IONIZATION_ACTIVATIONS_DIVISOR = 100;
 const get_ionization_percent = () => has_upgrade("air_up002")
-    ? rune_level("air") / IONIZATION_LEVEL_DIVISOR * Math.log10(1 + player.cataclysm_rune_activations / IONIZATION_ACTIVATIONS_DIVISOR) : 0;
+    ? IONIZATION_BASE_PERCENT + rune_level("air") / IONIZATION_LEVEL_DIVISOR * Math.log10(1 + player.cataclysm_rune_activations / IONIZATION_ACTIVATIONS_DIVISOR) : 0;
 const air_tribute_upgrades = {
     "air_up001": new Upgrade(
         "Tailwind",
@@ -112,7 +113,7 @@ const air_tribute_upgrades = {
         "Essence unleashed bonus based on rune activations this Cataclysm",
         [new ResourceRequirement("Energy", 1e9)],
         "air",
-        `+(${rune_icon("air")} / ${IONIZATION_LEVEL_DIVISOR} × log₁₀(1 + activations / ${IONIZATION_ACTIVATIONS_DIVISOR}))%`
+        `+(${IONIZATION_BASE_PERCENT} + ${rune_icon("air")} / ${IONIZATION_LEVEL_DIVISOR} × log₁₀(1 + activations / ${IONIZATION_ACTIVATIONS_DIVISOR}))%`
     ),
     "air_up003": new Upgrade(
         "Alteration",

@@ -90,7 +90,7 @@ const player = {
     fastest_cataclysm_ms: null,
     lord_challenges: {fire: [], earth: [], air: [], water: []},
     lord_decrypted: {fire: [], earth: [], air: [], water: []}, // saves from before translation steps: fully bought indices
-    lord_decrypt_steps: {fire: {}, earth: {}, air: {}, water: {}}, // challenge index → tenths translated
+    lord_decrypt_steps: {fire: {}, earth: {}, air: {}, water: {}}, // challenge index → fifths translated
     lord_seen_challenges: {fire: [], earth: [], air: [], water: []},
     seen_affordable_lord_translations: [], // "name:index", no notification dot for these
     tracked_lord_challenge: null, // "name:index"
