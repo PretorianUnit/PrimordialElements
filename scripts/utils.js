@@ -428,7 +428,7 @@ if (is_touch_device) {
         if (!element) {
             return;
         }
-        event.preventDefault(); // no emulated mouse events after the tap: their mouseup would release the latch
+        event.preventDefault(); // no emulated mouse events after the tap, though not always honoured (see mouseup below)
         const rect = element.getBoundingClientRect();
         const touch = event.changedTouches[0];
         latched_hold = {element, ...touch_holdables.get(element), offset_x: touch.clientX - rect.left, offset_y: touch.clientY - rect.top};
@@ -437,6 +437,12 @@ if (is_touch_device) {
     }, {capture: true, passive: false});
     window.addEventListener("touchcancel", () => {
         if (is_mouseover_mode) {
+            restore_latched_hold();
+        }
+    }, {capture: true});
+    // a tap's emulated mouseup (quick successive taps) would release the latch via the Engine's window mouseup
+    window.addEventListener("mouseup", () => {
+        if (is_mouseover_mode && latched_hold) {
             restore_latched_hold();
         }
     }, {capture: true});

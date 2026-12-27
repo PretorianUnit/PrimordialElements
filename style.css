@@ -2458,6 +2458,11 @@ button {
     -webkit-tap-highlight-color: transparent;
 }
 
+/* quick successive taps mustn't be taken as a double-tap gesture, which lets emulated mouse events through */
+html {
+    touch-action: manipulation;
+}
+
 #farm_button:focus:not(:focus-visible) {
     outline: none;
 }
