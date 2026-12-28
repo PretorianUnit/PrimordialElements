@@ -14,6 +14,7 @@ const ALIGNMENTS = ["fire", "earth", "air", "water"];
 
 const ELEMENTAL_SHARD_MIN_LOG10 = 8;
 const ELEMENTAL_SHARD_STEP_LOG10 = 2;
+const REMNANT_RATE_FROM_GAIN = 1e6; // from here each Remnant needs so little more Energy that [next: …] twitches
 
 let cataclysm_hold_started_at = null;
 let selected_alignment = null;
@@ -321,9 +322,16 @@ function render_cataclysm_preview(enabled) {
         const gain = get_elemental_shard_gain(energy);
         const remnant_gain = enabled ? get_cataclysm_remnant_gain(energy) : 0; // the feats' base Remnants count only once it's allowed
         const remnants_amount = realm_remnant_amount(`+${format_number(remnant_gain)}`);
-        const remnants_next = next_text(get_energy_for_next_remnant(energy));
+        const is_rate = remnant_gain >= REMNANT_RATE_FROM_GAIN;
+        const remnants_next = is_rate
+            ? `[${format_number(remnant_gain / Math.max(1 / 60, get_cataclysm_hours() * 60))}/min]`
+            : next_text(get_energy_for_next_remnant(energy));
+        // the short rate would leave its row lop-sided in the grid, so it gets a centred row of its own
+        const remnants_row = is_rate
+            ? wide_cell(`${remnants_amount} ${remnants_next}`)
+            : gain_cell(remnants_amount) + next_cell(remnants_next);
         if (!player.alignment) {
-            html = gain_cell(remnants_amount) + next_cell(remnants_next);
+            html = remnants_row;
         }
         else {
             const best = Math.max(player.elemental_shards[player.alignment], gain);
@@ -331,7 +339,7 @@ function render_cataclysm_preview(enabled) {
             const shards_next = next_text(get_energy_for_elemental_shards(best + 1));
             html = remnants_next === shards_next
                 ? wide_cell(`${remnants_amount} ${shards_amount}`) + wide_cell(remnants_next)
-                : gain_cell(remnants_amount) + next_cell(remnants_next) + gain_cell(shards_amount) + next_cell(shards_next);
+                : remnants_row + gain_cell(shards_amount) + next_cell(shards_next);
         }
     }
     if (html !== last_cataclysm_preview) {
