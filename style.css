@@ -4699,6 +4699,34 @@ html.cataclysm_anim_playing #main_tabs {
     font-size: 16px;
 }
 
+#remnants_refine {
+    width: 100%;
+    max-width: 960px;
+    margin: 36px auto 0;
+}
+
+#remnants_refine[hidden] {
+    display: none;
+}
+
+/* the same columns as #remnants_columns, so the cards line up under them */
+#remnants_refine_cards {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 20px 40px;
+    margin-top: 20px;
+}
+
+#remnants_refine_cards > .remnant_upgrade[hidden] {
+    display: none;
+}
+
+@media (max-width: 600px) {
+    #remnants_refine_cards {
+        grid-template-columns: 1fr;
+    }
+}
+
 /* a seamless 600px fog tile, density in the alpha. Used as the barely-visible haze itself (Knowledge and Lords), and
    as the mask on each node's and Lord's backglow, so the glow is that same haze lit up. A baked feTurbulence
    (dev_scripts/bake_research_fog.js): rasterising the filter live made the first open of a session heavy */

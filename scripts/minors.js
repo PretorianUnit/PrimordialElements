@@ -191,8 +191,8 @@ const FIRE_EFFECT_PERCENT_PER_LEVEL = 0.1;
 const FIRE_CATACLYSM_COUNT_PERCENT = 20;
 const EARTH_LATTICE_SPEED_PERCENT = 5; // adds to Geological Activity's
 const EARTH_OFFERING_PERCENT_PER_LEVEL = 100;
-const AIR_AUTO_ACTIVES_PER_LEVEL = 1;
 const AIR_DOUBLE_CAST_PERCENT_PER_LEVEL = 0.1;
+const AIR_MAX_SPEED_UPGRADE_PERCENT_PER_LEVEL = 50;
 const WATER_RUNE_EXP_PERCENT = 5;
 const WATER_LV200_PERCENT_PER_LEVEL = 10;
 
@@ -229,7 +229,7 @@ const get_water_minor_rune_exp_percent = () => is_minor_active("water")
 const get_water_minor_rune_exp_multiplier = () => 1 + get_water_minor_rune_exp_percent() / 100;
 const get_water_minor_lv200_percent = () => is_minor_active("water") ? WATER_LV200_PERCENT_PER_LEVEL * player.minor_levels.water : 0;
 const get_water_minor_lv200_multiplier = () => 1 + get_water_minor_lv200_percent() / 100;
-const get_air_minor_auto_actives = () => is_minor_active("air") ? AIR_AUTO_ACTIVES_PER_LEVEL * player.minor_levels.air : 0;
+const get_air_minor_max_speed_upgrade_percent = () => is_minor_active("air") ? AIR_MAX_SPEED_UPGRADE_PERCENT_PER_LEVEL * player.minor_levels.air : 0;
 // past 100%, the rest is the chance of one more on top
 const get_air_minor_double_cast_percent = () => is_minor_active("air") ? AIR_DOUBLE_CAST_PERCENT_PER_LEVEL * get_minor_shard_factor("air")
     * player.minor_levels.air : 0;
@@ -283,6 +283,14 @@ const get_air_surge_crit_multiplier = () => has_minor_milestone("air", 10)
 const WATER_CURRENT_DIVISOR = 60; // Water Lv 10: water effects × (1 + log10(1 + total Unleashed Essence) / this)
 const get_water_minor_effect_multiplier = () => has_minor_milestone("water", 10)
     ? 1 + Math.log10(1 + player.total_unleashed) / WATER_CURRENT_DIVISOR : 1;
+// Air lvl 5: while Air 5 is primed, rune exp × (1 + 1 + log10(seconds primed)); from the first second, so never below ×2
+// primed in a save from before the timestamp: counted from this load
+if (player.crystal_skip_primed > 0 && player.crystal_skip_primed_at === 0) {
+    player.crystal_skip_primed_at = now_ms();
+}
+const get_air_gale_primed_seconds = () => Math.max(1, (now_ms() - player.crystal_skip_primed_at) / 1000);
+const get_air_gale_exp_multiplier = () => has_minor_milestone("air", 5) && player.crystal_skip_primed > 0
+    ? 2 + Math.log10(get_air_gale_primed_seconds()) : 1;
 // Earth Lv 10: earth rune 5 × (1 + √Crystalline Lattice grown)
 const get_earth_strata_multiplier = () => has_minor_milestone("earth", 10) ? 1 + Math.sqrt(player.extra_crystals) : 1;
 
@@ -316,10 +324,12 @@ const MINOR_MILESTONES = {
     earth: [{level: 5, get_text: () => `Passively compress ${shard_icon()}`,
         hint: `${EARTH_SHARD_CREEP_PERCENT_PER_SEC}% ${shard_icon()} / second`,
         toggle: {is_on: () => !player.is_shard_creep_off, set: is_on => { player.is_shard_creep_off = !is_on; }}},
-        {level: 10, get_text: () => `${rune_icon("earth")} lvl 5 effect bonus based on Crystalline Lattice`,
+        {level: 10, get_text: () => `[${rune_icon("earth")} 5] effect bonus based on Crystalline Lattice`,
         get_value: () => `Currently ×${format_number(get_earth_strata_multiplier(), 2)}`,
         hint: `× (1 + √grown)`}],
-    air: [{level: 5, get_text: () => "Unlock rune auto-activation modes"},
+    air: [{level: 5, get_text: () => `Rune exp gain grows while <br> [${rune_icon("air")} 5] is primed`,
+        get_value: () => `Currently ×${format_number(get_air_gale_exp_multiplier(), 2)}`,
+        hint: `+100% × (1 + log10(seconds primed))`},
         {level: 10, get_text: () => `Crit chance bonus based on crits this Cataclysm`,
         get_value: () => `Currently ×${format_number(get_air_surge_crit_multiplier(), 2)}`,
         hint: `× (1 + log10(1 + crits this Cataclysm) / ${AIR_SURGE_DIVISOR})`}],
@@ -352,8 +362,8 @@ const MINOR_LEVEL_EFFECTS = {
     air: [
         {get_text: () => `+${format_number(get_air_minor_double_cast_percent(), 1)}% rune Active crit chance`,
             hint: `${AIR_DOUBLE_CAST_PERCENT_PER_LEVEL}% × ${minor_shard_factor_hint("air")} × level`},
-        {get_text: () => `+${format_number(get_air_minor_auto_actives())} max auto-activated runes`,
-            hint: `${AIR_AUTO_ACTIVES_PER_LEVEL} × level`},
+        {get_text: () => `+${format_number(get_air_minor_max_speed_upgrade_percent())}% max ticks/sec upgrade effect`,
+            hint: `${AIR_MAX_SPEED_UPGRADE_PERCENT_PER_LEVEL}% × level`},
     ],
     water: [
         {get_text: () => `+${format_number(get_water_minor_rune_exp_percent())}% All rune exp`,

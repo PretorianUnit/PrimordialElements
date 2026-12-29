@@ -43,6 +43,33 @@ function has_remnant_upgrade(id) {
     return player.remnant_upgrades.includes(id);
 }
 
+// REFINE: bought again and again, each level costing cost_growth times the last; max: the most levels, if any
+const REMNANT_REBUYABLES = {
+    auto_targets: {description: "+1 max auto-activated rune", base_cost: 100, cost_growth: 5, is_shown: () => has_auto_active(),
+        get_current: () => `Currently ${format_number(get_max_auto_actives())}`},
+    auto_groups: {description: "+1 auto-activation group", base_cost: 1000, cost_growth: 10, max: AUTO_CAST_GROUP_COUNT,
+        is_shown: () => has_auto_active(), hint: AUTO_CAST_MODES_HINT,
+        get_current: () => `Currently ${format_number(get_remnant_level("auto_groups"))}/${AUTO_CAST_GROUP_COUNT}`},
+    quintessence: {description: "×2 Quintessence gain", base_cost: 1000, cost_growth: 100,
+        get_current: () => `Currently ×${format_number(get_remnant_quintessence_multiplier())}`},
+};
+
+const get_remnant_level = id => player.remnant_levels[id];
+const get_remnant_quintessence_multiplier = () => 2 ** get_remnant_level("quintessence");
+const get_rebuyable_cost = id => REMNANT_REBUYABLES[id].base_cost * REMNANT_REBUYABLES[id].cost_growth ** get_remnant_level(id);
+const is_rebuyable_maxed = id => get_remnant_level(id) >= (REMNANT_REBUYABLES[id].max ?? Infinity);
+const is_refine_unlocked = () => has_remnant_upgrade("auto_cataclysm");
+const can_buy_rebuyable = id => is_refine_unlocked() && (REMNANT_REBUYABLES[id].is_shown?.() ?? true) && !is_rebuyable_maxed(id)
+    && player.realm_remnants >= get_rebuyable_cost(id);
+
+function buy_rebuyable(id) {
+    if (!can_buy_rebuyable(id)) {
+        return;
+    }
+    player.realm_remnants -= get_rebuyable_cost(id);
+    player.remnant_levels[id] += 1;
+}
+
 function get_learn_1_exp_multiplier() {
     return has_remnant_upgrade("expand_1") ? 1 + LEARN_1_EXP_PERCENT_PER_CATACLYSM / 100 * get_effective_cataclysms() : 1;
 }
@@ -84,16 +111,21 @@ function buy_remnant_upgrade(id) {
 const remnant_cards = {};
 const remnant_card_parts = {};
 
-function create_remnant_card(item, parent) {
+function create_remnant_card_element(item, parent, cost_html, buy) {
     const card = document.createElement("div");
     card.className = "upgrade remnant_upgrade";
     card.innerHTML =
         `<p class="upgrade_description">${item.description ?? ""}</p>` +
-        `<div class="upgrade_cost"><p>${realm_remnant_amount(format_number(item.cost))}</p></div>` +
+        `<div class="upgrade_cost"><p>${cost_html}</p></div>` +
         `<p class="upgrade_effect"></p>` +
         (item.hint ? `<span class="hover_hint">${item.hint}</span>` : "");
-    card.onclick = () => buy_remnant_upgrade(item.id);
+    card.onclick = buy;
     parent.appendChild(card);
+    return card;
+}
+
+function create_remnant_card(item, parent) {
+    const card = create_remnant_card_element(item, parent, realm_remnant_amount(format_number(item.cost)), () => buy_remnant_upgrade(item.id));
     remnant_cards[item.id] = card;
     remnant_card_parts[item.id] = {effect_element: card.querySelector(".upgrade_effect"), description_element: card.querySelector(".upgrade_description")};
     return card;
@@ -109,6 +141,34 @@ for (const column of Object.values(REMNANT_SHOP)) {
     remnants_columns_element.appendChild(column_element);
 }
 create_remnant_card(REMNANT_CAPSTONE, document.getElementById("remnants_container")).classList.add("remnant_capstone");
+
+const refine_element = document.createElement("div");
+refine_element.id = "remnants_refine";
+refine_element.innerHTML = `<p class="remnants_column_title">REFINE</p><div id="remnants_refine_cards"></div>`;
+document.getElementById("remnants_container").appendChild(refine_element);
+const rebuyable_cards = Object.fromEntries(Object.entries(REMNANT_REBUYABLES).map(([id, item]) => {
+    const card = create_remnant_card_element(item, refine_element.lastElementChild, "", () => buy_rebuyable(id));
+    return [id, {card, cost_element: card.querySelector(".upgrade_cost > p"), effect_element: card.querySelector(".upgrade_effect")}];
+}));
+
+function render_rebuyables() {
+    refine_element.hidden = !is_refine_unlocked();
+    if (refine_element.hidden) {
+        return;
+    }
+    for (const [id, {card, cost_element, effect_element}] of Object.entries(rebuyable_cards)) {
+        card.hidden = !(REMNANT_REBUYABLES[id].is_shown?.() ?? true);
+        if (card.hidden) {
+            continue;
+        }
+        const is_maxed = is_rebuyable_maxed(id);
+        set_html_if_changed(cost_element, is_maxed ? "MAX" : realm_remnant_amount(format_number(get_rebuyable_cost(id))));
+        set_text(effect_element, get_remnant_level(id) > 0 ? REMNANT_REBUYABLES[id].get_current() : "");
+        card.classList.toggle("upgrade_bought", is_maxed);
+        card.classList.toggle("object_clickable", can_buy_rebuyable(id));
+        card.classList.toggle("object_non_clickabale", !is_maxed && !can_buy_rebuyable(id));
+    }
+}
 
 let is_remnants_tab_shown = player.cataclysms > 0;
 if (!is_remnants_tab_shown) {
@@ -245,7 +305,9 @@ function remnants_render() {
     const available = available_auto_buy_toggles();
     all_auto_buy_toggle.checkbox.checked = available.length > 0 && available.every(([key]) => player.auto_buy[key]);
     const is_open = main_tabs_manager.current_tab === "remnants_button";
-    const affordable = Object.keys(REMNANT_ITEMS).filter(can_buy_remnant_upgrade);
+    // a re-buyable by level, so each newly affordable level notifies again
+    const affordable = [...Object.keys(REMNANT_ITEMS).filter(can_buy_remnant_upgrade),
+        ...Object.keys(REMNANT_REBUYABLES).filter(can_buy_rebuyable).map(id => `${id}_${get_remnant_level(id)}`)];
     player.seen_affordable_remnants = is_open ? affordable : player.seen_affordable_remnants.filter(id => affordable.includes(id));
     const has_new_affordable = affordable.some(id => !player.seen_affordable_remnants.includes(id));
     remnants_tab_button.classList.toggle("has_notification", is_remnants_tab_shown && has_new_affordable);
@@ -253,6 +315,7 @@ function remnants_render() {
         return;
     }
     set_html_if_changed(remnants_balance_element, realm_remnant_amount(format_number(player.realm_remnants)));
+    render_rebuyables();
     for (const [id, card] of Object.entries(remnant_cards)) {
         const parts = remnant_card_parts[id];
         const is_bought = has_remnant_upgrade(id);

@@ -26,6 +26,7 @@ const player = {
     air_next_target: null,
     activations: {}, // {effect_id: {active_until, ready_at}} in ms
     crystal_skip_primed: 0,
+    crystal_skip_primed_at: 0, // when Air 5 went from unprimed to primed
     air_rush_uses: 0,
     lv200_casts: {fire: 0, water: 0, earth: 0},
     fire_spark_primed: 0,
@@ -49,7 +50,7 @@ const player = {
     has_condensed: false,
     study_target: null,
     auto_actives: [], // oldest first
-    auto_active_groups: {}, // {effect_id: group 1..AUTO_CAST_GROUP_COUNT}; absent: cast asap
+    auto_active_groups: {}, // {effect_id: group 1..AUTO_CAST_GROUP_COUNT}; absent, or past get_auto_cast_group_count(): cast asap
     auto_cast_mode: 0, // what a right-click marks: 0 asap, else that group
     auto_cast_paused: false,
     auto_unleash_mode: "off",
@@ -62,12 +63,14 @@ const player = {
     realm_remnants: 0,
     total_realm_remnants: 0,
     remnant_upgrades: [],
+    remnant_levels: {auto_targets: 0, auto_groups: 0, quintessence: 0}, // the REFINE re-buyables
     seen_affordable_remnants: [], // no notification dot for these
     seen_minors: [],
     researched_nodes: [],
     revealed_research: [],
     decrypted_research: [],
-    all_time_best: {energy_in_cataclysm: new Decimal(0), ticks_per_sec: 0, rune_levels: {fire: 0, earth: 0, air: 0, water: 0}, first_compress_shards: 0, crystals: 0, max_core: 0, unleash_seconds_left: 0},
+    all_time_best: {energy_in_cataclysm: new Decimal(0), ticks_per_sec: 0, rune_levels: {fire: 0, earth: 0, air: 0, water: 0}, first_compress_shards: 0, crystals: 0, max_core: 0, unleash_seconds_left: 0,
+        cataclysm_rune_activations: 0},
     auto_buy: {power: false, max_speed: false, min_speed: false, crystals: false, upgrades: false},
     actives_sort: "level", // or "element"
     feats: [],
@@ -319,6 +322,7 @@ const get_momentum_free_max_speed_upgrades = () => is_node_active("air_1") ? pla
 const get_alteration_free_max_speed_upgrades = () => has_upgrade("air_up003") ? Math.floor(get_total_infusion_levels()) : 0;
 const get_free_max_speed_upgrades = () => get_momentum_free_max_speed_upgrades() + get_alteration_free_max_speed_upgrades();
 const get_max_speed_upgrade_count = () => player.max_speed_bought + get_free_max_speed_upgrades();
+const get_max_speed_per_upgrade = () => MAX_SPEED_PER_UPGRADE * (1 + get_air_minor_max_speed_upgrade_percent() / 100);
 
 function get_max_speed_upgrade_cost() {
     return Decimal.pow(SPEED_UPGRADE_SCALING, player.max_speed_bought).mul(MAX_SPEED_UPGRADE_BASE_COST);
@@ -355,6 +359,7 @@ const max_speed_upgrade_cost_object = document.getElementById("max_speed_upgrade
 const min_speed_upgrade_button = document.getElementById("min_speed_upgrade_button");
 const min_speed_upgrade_cost_object = document.getElementById("min_speed_upgrade_cost");
 const max_speed_value_object = document.getElementById("max_speed_value_number");
+const max_speed_per_upgrade_object = document.getElementById("max_speed_per_upgrade_number");
 const min_speed_value_object = document.getElementById("min_speed_value_number");
 const max_speed_bought_object = document.getElementById("max_speed_bought_number");
 const min_speed_bought_object = document.getElementById("min_speed_bought_number");
@@ -388,7 +393,7 @@ function get_min_speed() {
 }
 
 function get_powered_max_speed() {
-    return (BASE_MAX_SPEED + MAX_SPEED_PER_UPGRADE * get_max_speed_upgrade_count())
+    return (BASE_MAX_SPEED + get_max_speed_per_upgrade() * get_max_speed_upgrade_count())
         * get_tribute_tick_cap_multiplier()
         * get_air_tick_cap_multiplier()
         * get_infusion_speed_multiplier()
@@ -578,6 +583,7 @@ function generator_render() {
     set_text(min_speed_upgrade_cost_object, format_energy_cost(min_speed_cost));
     min_speed_upgrade_button.disabled = player.energy.lt(min_speed_cost);
     set_text(max_speed_value_object, format_number(get_powered_max_speed(), 2));
+    set_text(max_speed_per_upgrade_object, format_number(get_max_speed_per_upgrade(), 1));
     set_text(min_speed_value_object, format_number(get_acceleration_multiplier(), 2));
     const free_max_speed = get_free_max_speed_upgrades();
     set_text(max_speed_bought_object, format_number(player.max_speed_bought) + (free_max_speed ? ` (+${format_number(free_max_speed)} free)` : ""));

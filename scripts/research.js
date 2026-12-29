@@ -65,7 +65,7 @@ const RESEARCH_NODES = [
     {id: "earth_2", requires: ["apex"], shards: {}, elements: ["earth"], reach: [{type: "unleash_seconds_left", amount: 6 * 3600}], name: "Bedrock",
         description: `Gain more ${realm_remnant_icon()} based on Unleashed Essence time left`,
         get_current: () => `Currently ×${format_number(get_bedrock_bonus(), 2)} ${realm_remnant_icon()} gain`},
-    {id: "air_2", requires: ["apex"], shards: {}, elements: ["air"], reach: [{type: "rune_activations", amount: 1e5}], name: "Tempest",
+    {id: "air_2", requires: ["apex"], shards: {}, elements: ["air"], reach: [{type: "cataclysm_rune_activations", amount: 1e4}], name: "Tempest",
         description: `Gain more ${realm_remnant_icon()} based on rune activations this Cataclysm`,
         get_current: () => `Currently ×${format_number(get_tempest_bonus(), 2)} ${realm_remnant_icon()} gain`},
     {id: "water_2", requires: ["apex"], shards: {}, elements: ["water"], reach: [{type: "total_unleashed", amount: 1e14}], name: "Deluge",
@@ -150,9 +150,9 @@ const RESEARCH_REACH_TYPES = {
         get_best: () => player.all_time_best.unleash_seconds_left,
         text: req => `Unleashed Essence lasting ${format_duration(req.amount * 1000)}`,
     },
-    rune_activations: {
-        get_best: () => player.total_rune_activations,
-        text: req => `${format_number(req.amount)} total rune activations`,
+    cataclysm_rune_activations: {
+        get_best: () => player.all_time_best.cataclysm_rune_activations,
+        text: req => `${format_number(req.amount)} rune activations in a single Cataclysm`,
     },
     total_unleashed: {
         get_best: () => player.total_unleashed,
@@ -214,6 +214,7 @@ function update_all_time_best() {
     records.ticks_per_sec = Math.max(records.ticks_per_sec, generator_speed);
     records.crystals = Math.max(records.crystals, get_total_crystals());
     records.max_core = Math.max(records.max_core, get_core_capacity());
+    records.cataclysm_rune_activations = Math.max(records.cataclysm_rune_activations, player.cataclysm_rune_activations);
     if (player.unleashed > 0) {
         records.unleash_seconds_left = Math.max(records.unleash_seconds_left, get_unleash_seconds_left());
     }

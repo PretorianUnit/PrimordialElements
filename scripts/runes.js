@@ -164,7 +164,7 @@ const get_air_feed_per_sec = L => AIR_LV1_EFFECT_PER_SHARD * player.empty_shards
 // the same for every rune: what "When held" and Afterburn show
 const get_global_rune_exp_multiplier = () => get_runic_expansion_multiplier() * get_stone_carving_multiplier() * get_smelting_multiplier()
     * get_learn_1_exp_multiplier() * get_learn_4_exp_multiplier() * get_tailwind_exp_multiplier() * get_focus_exp_multiplier()
-    * get_research_unleash_exp_multiplier() * get_water_minor_rune_exp_multiplier();
+    * get_research_unleash_exp_multiplier() * get_water_minor_rune_exp_multiplier() * get_air_gale_exp_multiplier();
 
 // every exp gain goes through add_progress, which applies this; new exp buffs belong here or in the global one only
 function get_rune_exp_multiplier(rune_name) {
@@ -247,7 +247,12 @@ const air_skip_cooldown_effect = new RuneEffect("air_5", "air", 5,
     {
         cooldown_s: get_air_skip_cooldown_s,
         // primes even mid-recharge: the current recharge runs out, the next one is skipped (set_crystal_cooldown)
-        on_activate: () => { player.crystal_skip_primed += 1; },
+        on_activate: () => {
+            if (player.crystal_skip_primed === 0) {
+                player.crystal_skip_primed_at = now_ms();
+            }
+            player.crystal_skip_primed += 1;
+        },
         is_primed: () => player.crystal_skip_primed > 0,
     },
     () => `Crystals skip next recharge`);
@@ -1148,9 +1153,9 @@ function render_activate_button(effect, button) {
     button.disabled = !is_rate_view && (ready_in_ms > 0 || effect.is_primed()); // steady look while it auto-casts
 }
 
-// Learn 2: rune Actives that fire themselves whenever ready; one, plus the Air Minor's
+// Automate 3: rune Actives that fire themselves whenever ready; one, plus the REFINE re-buyable's
 const has_auto_active = () => has_remnant_upgrade("automate_3");
-const get_max_auto_actives = () => 1 + get_air_minor_auto_actives();
+const get_max_auto_actives = () => 1 + get_remnant_level("auto_targets");
 const get_auto_active_ids = () => player.auto_actives.slice(-get_max_auto_actives());
 const is_auto_active = effect => has_auto_active() && get_auto_active_ids().includes(effect.id);
 const activatable_rune_effects = Object.values(rune_effects).flat().filter(effect => effect.activatable);
@@ -1168,13 +1173,19 @@ function add_auto_active_listener(element, effect) {
     });
 }
 
-// the reward for unlocking every Minor: groups that cast together once all their members are ready
-const AUTO_CAST_GROUP_COLORS = ["#ff6ec7", "#4fe3c1", "#a98bff"];
-const AUTO_CAST_GROUP_COUNT = AUTO_CAST_GROUP_COLORS.length;
+// groups that cast together once all their members are ready; one per level of the REFINE re-buyable
+const AUTO_CAST_GROUP_COLORS = ["#ff6ec7", "#4fe3c1", "#a98bff", "#ff9b4f", "#7fd4ff"];
+const AUTO_CAST_GROUP_COUNT = AUTO_CAST_GROUP_COLORS.length; // the most there can be
+const AUTO_CAST_MODES_HINT = "ASAP: activates whenever ready.<br>A group activates all its Actives together once every one of them is ready.";
 const ASAP_COLOR = "#ffd75e";
-const has_auto_cast_modes = () => has_auto_active() && has_minor_milestone("air", 5);
-const get_auto_cast_mode = () => has_auto_cast_modes() ? player.auto_cast_mode : 0;
-const get_auto_active_group = id => has_auto_cast_modes() ? player.auto_active_groups[id] ?? 0 : 0;
+const get_auto_cast_group_count = () => has_auto_active() ? get_remnant_level("auto_groups") : 0;
+const has_auto_cast_modes = () => get_auto_cast_group_count() > 0;
+// a mode or group past the unlocked count: asap
+const get_auto_cast_mode = () => player.auto_cast_mode <= get_auto_cast_group_count() ? player.auto_cast_mode : 0;
+const get_auto_active_group = id => {
+    const group = player.auto_active_groups[id] ?? 0;
+    return group <= get_auto_cast_group_count() ? group : 0;
+};
 const get_auto_cast_color = effect => get_auto_active_group(effect.id) ? AUTO_CAST_GROUP_COLORS[get_auto_active_group(effect.id) - 1] : ASAP_COLOR;
 
 // a new pick past the max drops the oldest; marking a picked one in another mode moves it there
@@ -1228,7 +1239,7 @@ auto_cast_modes_element.innerHTML = `<button id="auto_cast_pause"></button>` +
     [ASAP_COLOR, ...AUTO_CAST_GROUP_COLORS].map((color, mode) =>
         `<button class="auto_cast_mode_button" style="--auto_color: ${color}" data-mode="${mode}">${mode ? `Group ${mode}` : "ASAP"}</button>`).join("") +
     `<span class="hover_hint">${is_touch_device ? "Tap AUTO next to a rune Active" : "Right-click a rune Active"} to mark it in the selected mode.<br>` +
-    `ASAP: activates whenever ready.<br>A group activates all its Actives together once every one of them is ready.</span>`;
+    `${AUTO_CAST_MODES_HINT}</span>`;
 for (const button of auto_cast_modes_element.querySelectorAll(".auto_cast_mode_button")) {
     button.addEventListener("click", () => { player.auto_cast_mode = Number(button.dataset.mode); });
 }
@@ -1247,8 +1258,10 @@ function render_auto_cast_modes() {
     auto_cast_modes_element.classList.toggle("has_count", get_max_auto_actives() > 1);
     const used = get_auto_active_ids().filter(get_rune_effect_by_id).length;
     auto_cast_count_element.textContent = `${used}/${get_max_auto_actives()}`;
+    const mode = get_auto_cast_mode();
     for (const button of auto_cast_modes_element.querySelectorAll(".auto_cast_mode_button")) {
-        button.classList.toggle("is_selected", Number(button.dataset.mode) === player.auto_cast_mode);
+        button.hidden = Number(button.dataset.mode) > get_auto_cast_group_count();
+        button.classList.toggle("is_selected", Number(button.dataset.mode) === mode);
     }
     set_text(auto_cast_pause_button, player.auto_cast_paused ? "Resume" : "Pause");
     auto_cast_pause_button.classList.toggle("is_selected", player.auto_cast_paused);

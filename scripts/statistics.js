@@ -24,6 +24,7 @@ const STAT_GROUPS = [
     [
         {label: () => "Rune activations", value: () => format_number(player.total_rune_activations)},
         {label: () => "Rune activations this Cataclysm", value: () => format_number(player.cataclysm_rune_activations)},
+        {label: () => "Best rune activations in a Cataclysm", value: () => format_number(player.all_time_best.cataclysm_rune_activations)},
         {label: () => "Rune crits", value: () => format_number(player.total_rune_crits), is_shown: () => player.total_rune_crits > 0},
     ],
     [
@@ -87,6 +88,7 @@ function statistics_render() {
         `<tr><td>${format_cataclysm_duration(entry.duration_ms)}</td>` +
         `<td>${entry.alignment ? alignment_small_icon(entry.alignment) : "–"}</td>` +
         `<td>${realm_remnant_amount(`+${format_number(entry.remnants)}`)}</td>` +
+        `<td>${entry.duration_ms > 0 ? format_number(entry.remnants / (entry.duration_ms / 1000), 2) : "–"}</td>` +
         `<td>${entry.shards > 0 ? `+${format_number(entry.shards)} ${elemental_shard_icon(entry.alignment)}` : ""}</td></tr>`).join("");
     if (html !== last_cataclysm_history_html) {
         last_cataclysm_history_html = html;

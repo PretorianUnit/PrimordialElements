@@ -131,7 +131,7 @@
                             <div id="speed_upgrades">
                                 <div id="max_speed_upgrade" class="labeled_upgrade speed_upgrade">
                                     <p class="upgrade_label">Max Speed</p>
-                                    <button id="max_speed_upgrade_button">+1 ticks/sec<br><span id="max_speed_upgrade_cost"></span>
+                                    <button id="max_speed_upgrade_button">+<span id="max_speed_per_upgrade_number">1</span> ticks/sec<br><span id="max_speed_upgrade_cost"></span>
                                         <span class="hover_hint"><span id="max_speed_value_number">10</span> max ticks/sec<br><span id="max_speed_bought_number">0</span> upgrades bought</span>
                                     </button>
                                 </div>
@@ -380,7 +380,7 @@
                 <div>
                     <p class="statistics_title">LAST CATACLYSMS</p>
                     <table id="cataclysm_history_table">
-                        <thead><tr><th>Time</th><th>Element</th><th>Remnants</th><th>Shards</th></tr></thead>
+                        <thead><tr><th>Time</th><th>Element</th><th>Remnants</th><th>Remnants/s</th><th>Shards</th></tr></thead>
                         <tbody id="cataclysm_history_rows"></tbody>
                     </table>
                     <p class="statistics_title" id="element_stats_title">TOTALS PER ELEMENT</p>

@@ -98,7 +98,8 @@ const get_extend_duration_multiplier = () => get_infusion_multiplier("extend");
 const get_best_rune_level_product = () => Object.values(player.all_time_best.rune_levels).reduce((product, level) => product * level, 1);
 const get_quintessence_per_sec = () => player.alignment
     ? get_best_rune_level_product() / QUINTESSENCE_LEVEL_PRODUCT_DIVISOR * get_quintessence_multiplier() : 0;
-const get_quintessence_multiplier = () => get_learn_2_quintessence_multiplier() * get_feat_quintessence_multiplier();
+const get_quintessence_multiplier = () => get_learn_2_quintessence_multiplier() * get_feat_quintessence_multiplier()
+    * get_remnant_quintessence_multiplier();
 
 function quintessence_tick(dt) {
     const gained = get_quintessence_per_sec() * dt / 1000;
